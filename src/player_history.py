@@ -2,8 +2,6 @@ import requests
 from heroes import fetch_hero_names
 from datetime import datetime, timedelta, timezone
 
-hero_names = fetch_hero_names()
-
 def filter_recent_matches(matches, days=7):
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     cutoff_timestamp = cutoff.timestamp()
@@ -33,12 +31,10 @@ def get_match_result(match):
     is_radiant = match["player_slot"] < 128
     radiant_win = match["radiant_win"]
     
-    return "Win" if is_radiant == radiant_win else "loss"
+    return "Win" if is_radiant == radiant_win else "Loss"
 
-def print_match_history(matches):
+def print_match_history(matches, hero_names):
     for num, match in enumerate(matches, start=1):
-        is_radiant = match["player_slot"] < 128
-        radiant_win = match["radiant_win"]
         result = get_match_result(match)
     
         hero_id = match["hero_id"]
