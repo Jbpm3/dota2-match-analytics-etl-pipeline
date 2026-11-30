@@ -6,8 +6,8 @@ The current workflow fetches data, calculates match statistics, and prints the r
 
 ## Recent updates
 
-- Player history now resolves hero IDs to localized names from OpenDota.
-- The script calculates the player's overall win rate and reports match counts, wins, and win rates for each hero played.
+- Player history now includes a rolling seven-day summary with a match count, win rate, and per-hero results.
+- `src/main.py` is the player history entry point. It requests up to 100 matches and calls separate modules for API requests, analytics, and console output.
 
 ## Setup
 
@@ -45,30 +45,27 @@ The script prints:
 
 ## View player match history
 
-Set `acc_id` inside `main()` in [`src/player_history.py`](src/player_history.py) to the OpenDota account ID you want to inspect. The current example is `909467283`.
+Set `acc_id` inside `main()` in [`src/main.py`](src/main.py) to the OpenDota account ID you want to inspect. The current example is `909467283`.
 
 ```powershell
-.\.venv\Scripts\python.exe src/player_history.py
+.\.venv\Scripts\python.exe src/main.py
 ```
 
 The script prints the number of returned matches and lists each match ID, hero name, and win or loss from the player's perspective. It displays `Unknown Hero` when an ID has no name in the OpenDota lookup.
 
-The overall win rate is the percentage of returned matches the player won. The hero performance summary lists the matches played, wins, and win rate for each hero in that same set of matches.
+The report shows the overall win rate and each hero's match count, wins, and win rate across the returned matches. It repeats those statistics for matches that started in the last seven days, measured from the time you run the script. The weekly summary uses the same returned matches, so it can omit older matches within the week if you played more than the request limit. If no matches qualify, the weekly win rate is shown as `0.00%` and the weekly hero summary has no rows.
 
-`fetch_match_history(acc_id, limit=20)` controls the number of matches requested. To request a different number, change the call in `main()`, for example:
-
-```python
-matches = fetch_match_history(acc_id, limit=50)
-```
-
-Both scripts read IDs from the source code. They do not accept command-line arguments.
+To change the request limit, edit `fetch_match_history(acc_id, limit=100)` in `main()`.
 
 ## Project files
 
 | File | Purpose |
 | --- | --- |
 | [`src/extract.py`](src/extract.py) | Fetches one match and prints its duration and team statistics. |
-| [`src/player_history.py`](src/player_history.py) | Prints player match history, overall win rate, and per-hero statistics. |
+| [`src/main.py`](src/main.py) | Runs the player history and weekly reports. |
+| [`src/api.py`](src/api.py) | Requests player match history from OpenDota. |
+| [`src/analytics.py`](src/analytics.py) | Determines match results, calculates win rates and per-hero statistics, and filters matches by start time. |
+| [`src/display.py`](src/display.py) | Prints match history and per-hero statistics. |
 | [`src/heroes.py`](src/heroes.py) | Maps OpenDota hero IDs to localized names. |
 | [`requirements.txt`](requirements.txt) | Lists the Python dependency. |
 
