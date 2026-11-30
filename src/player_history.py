@@ -103,7 +103,7 @@ def main():
     
     print(f"Total matches: {len(matches)}")
     
-    print_match_history(matches)
+    print_match_history(matches, hero_names)
     
     win_rate = calculate_win_rate(matches)
     
@@ -120,6 +120,12 @@ def main():
     weekly_win_rate = calculate_win_rate(recent_matches)
     
     print(f"Weekly Win Rate: {weekly_win_rate:.2f}%")
+    
+    print("\n=== WEEKLY HERO PERFORMANCE ===")
+    
+    weekly_hero_stats = calculate_hero_stats(recent_matches)
+    
+    print_hero_stats(weekly_hero_stats,hero_names)
     
 if __name__ == "__main__":
     main()
