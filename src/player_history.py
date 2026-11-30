@@ -80,9 +80,9 @@ def calculate_hero_stats(matches):
 
     return hero_stats
 
-def print_hero_stats(hero_stats, hero_names):
+def print_hero_stats(hero_stats, hero_names, title="HERO PERFORMANCE"):
     
-    print("\n=== HERO PERFORMANCE ===")
+    print(f"\n=== {title} ===")
     
     for hero_id, stats in hero_stats.items():
         hero_name = hero_names.get(hero_id, "Unknown Hero")
@@ -93,6 +93,12 @@ def print_hero_stats(hero_stats, hero_names):
         
         print(f"{hero_name} | Matches: {matches} | Wins: {wins} | Win Rate: {win_rate:.2f}%")
         
+
+def get_best_hero(hero_stats,min_matchs = 3):
+    best_hero_id = None
+    best_win_rate = -1
+    
+    for hero_id, stats in hero_stats.items():
 
 def main():
     acc_id = 909467283
@@ -125,7 +131,7 @@ def main():
     
     weekly_hero_stats = calculate_hero_stats(recent_matches)
     
-    print_hero_stats(weekly_hero_stats,hero_names)
+    print_hero_stats(weekly_hero_stats,hero_names,title="WEEKLY HERO PERFORMANCE")
     
 if __name__ == "__main__":
     main()
