@@ -1,0 +1,49 @@
+import requests
+from heroes import fetch_hero_names
+from api import fetch_match_history
+
+from display import(
+    print_match_history,
+    print_hero_stats,
+)
+
+from analytics import(
+    get_match_result,
+    calculate_win_rate,
+    calculate_hero_stats,
+    filter_recent_matches,
+)
+        
+def main():
+    acc_id = 909467283
+    
+    matches = fetch_match_history(acc_id, limit = 100)
+    
+    hero_names = fetch_hero_names()
+    
+    print(f"Total matches: {len(matches)}")
+    
+    print_match_history(matches, hero_names)
+    
+    win_rate = calculate_win_rate(matches)
+    
+    print(f"Win Rate: {win_rate:.2f}%")
+    
+    hero_stats = calculate_hero_stats(matches)
+    
+    print_hero_stats(hero_stats,hero_names)
+    
+    recent_matches = filter_recent_matches(matches, days = 7)
+    
+    print(f"Matches in the last 7 days: {len(recent_matches)}")
+    
+    weekly_win_rate = calculate_win_rate(recent_matches)
+    
+    print(f"Weekly Win Rate: {weekly_win_rate:.2f}%")
+    
+    weekly_hero_stats = calculate_hero_stats(recent_matches)
+    
+    print_hero_stats(weekly_hero_stats,hero_names,title="WEEKLY HERO PERFORMANCE")
+    
+if __name__ == "__main__":
+    main()
