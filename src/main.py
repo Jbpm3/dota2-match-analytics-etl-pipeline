@@ -5,6 +5,7 @@ from api import fetch_match_history
 from display import(
     print_match_history,
     print_hero_stats,
+    print_best_hero,
 )
 
 from analytics import(
@@ -12,13 +13,13 @@ from analytics import(
     calculate_win_rate,
     calculate_hero_stats,
     filter_recent_matches,
-    get_best_hero_of_week
+    get_best_hero_of_week,
 )
         
 def main():
     acc_id = 909467283
     
-    matches = fetch_match_history(acc_id, limit = 100)
+    matches = fetch_match_history(acc_id, limit = 20)
     
     hero_names = fetch_hero_names()
     
@@ -47,7 +48,7 @@ def main():
     print_hero_stats(weekly_hero_stats,hero_names,title="WEEKLY HERO PERFORMANCE")
     
     best_hero = get_best_hero_of_week(recent_matches)
-    print(best_hero)
+    print_best_hero(best_hero,hero_names)
     
 if __name__ == "__main__":
     main()
