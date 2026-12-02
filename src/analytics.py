@@ -59,3 +59,43 @@ def filter_recent_matches(matches, days=7):
             recent_matches.append(match)
 
     return recent_matches
+
+def get_best_hero_of_week(weekly_matches):
+    hero_stats = {}
+    
+    for match in weekly_matches:
+        hero_id = match["hero_id"]
+        
+        if hero_id not in hero_stats:
+            hero_stats[hero_id] = {
+                "matches_played": 0,
+                "wins": 0
+            }
+            
+        hero_stats[hero_id]["matches_played"] += 1
+        
+        if get_match_result(match) == "Win":
+            hero_stats[hero_id]["wins"] += 1
+            
+    for hero_id, stats in hero_stats.items():
+        stats["win_rate"] = (
+            stats["wins"] / stats["matches_played"]
+        ) * 100
+        
+    qualified_heroes = {}
+    
+    for hero_id, stats in hero_stats.items():
+        if stats["matches_played"] >= 3:
+            qualified_heroes[hero_id] = stats
+            
+    if not qualified_heroes:
+        return None
+    else:
+        best_hero = max(
+            qualified_heroes.items(),
+            key=lambda item: (
+            item[1]["win_rate"],
+            item[1]["wins"]
+            )
+        )
+    return best_hero

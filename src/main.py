@@ -12,6 +12,7 @@ from analytics import(
     calculate_win_rate,
     calculate_hero_stats,
     filter_recent_matches,
+    get_best_hero_of_week
 )
         
 def main():
@@ -44,6 +45,9 @@ def main():
     weekly_hero_stats = calculate_hero_stats(recent_matches)
     
     print_hero_stats(weekly_hero_stats,hero_names,title="WEEKLY HERO PERFORMANCE")
+    
+    best_hero = get_best_hero_of_week(recent_matches)
+    print(best_hero)
     
 if __name__ == "__main__":
     main()
