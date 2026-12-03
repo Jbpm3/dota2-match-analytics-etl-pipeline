@@ -27,7 +27,11 @@ def get_player_summary(account_id: int):
         "win_rate": round(win_rate, 2)
     }
 
-    recent_matches = filter_recent_matches(matches, days=7)
+    recent_matches = fetch_match_history(
+        account_id,
+        limit=None,
+        days=7
+    )
     weekly_win_rate = calculate_win_rate(recent_matches)
 
     player_summary.update({

@@ -35,7 +35,11 @@ def main():
     
     print_hero_stats(hero_stats,hero_names)
     
-    recent_matches = filter_recent_matches(matches, days = 7)
+    recent_matches = fetch_match_history(
+        acc_id,
+        limit=None,
+        days=7
+    )
     
     print(f"Matches in the last 7 days: {len(recent_matches)}")
     
