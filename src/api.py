@@ -30,6 +30,8 @@ def fetch_all_matches(acc_id, days=7):
             offset=offset
         )
 
+        print(f"Offset: {offset}, Retrieved: {len(batch)}")
+        
         all_matches.extend(batch)
 
         if len(batch) < batch_size: 

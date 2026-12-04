@@ -25,6 +25,15 @@ def main():
     print("Page 1:", len(page_1))
     print("Page 2:", len(page_2))
 
+    # Test pagination using a larger history window
+    test_matches = fetch_all_matches(acc_id, days=90)
+
+    print(f"Total retrieved: {len(test_matches)}")
+
+    match_ids = [match["match_id"] for match in test_matches]
+
+    print(f"Unique match IDs: {len(set(match_ids))}")
+
     weekly_matches = fetch_all_matches(acc_id, days=7)
     
     print(f"Paginated weekly matches: {len(weekly_matches)}")
@@ -48,23 +57,23 @@ def main():
     
     print_hero_stats(hero_stats,hero_names)
     
-    recent_matches = fetch_match_history(
-        acc_id,
-        limit=None,
-        days=7
-    )
+    weekly_win_rate = calculate_win_rate(weekly_matches)
+
+    weekly_hero_stats = calculate_hero_stats(weekly_matches)
+
+    best_hero = get_best_hero_of_week(weekly_matches)
     
-    print(f"Matches in the last 7 days: {len(recent_matches)}")
+    print(f"Matches in the last 7 days: {len(weekly_matches)}")
     
-    weekly_win_rate = calculate_win_rate(recent_matches)
+    weekly_win_rate = calculate_win_rate(weekly_matches)
     
     print(f"Weekly Win Rate: {weekly_win_rate:.2f}%")
     
-    weekly_hero_stats = calculate_hero_stats(recent_matches)
+    weekly_hero_stats = calculate_hero_stats(weekly_matches)
     
     print_hero_stats(weekly_hero_stats,hero_names,title="WEEKLY HERO PERFORMANCE")
     
-    best_hero = get_best_hero_of_week(recent_matches)
+    best_hero = get_best_hero_of_week(weekly_matches)
     print_best_hero(best_hero,hero_names)
     
     
