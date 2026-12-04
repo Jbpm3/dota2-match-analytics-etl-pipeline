@@ -1,6 +1,6 @@
 import requests
 from heroes import fetch_hero_names
-from api import fetch_match_history
+from api import fetch_match_history, fetch_all_matches
 
 from display import(
     print_match_history,
@@ -18,6 +18,19 @@ from analytics import(
         
 def main():
     acc_id = 909467283
+    
+    page_1 = fetch_match_history(acc_id, limit=10, offset=0)
+    page_2 = fetch_match_history(acc_id, limit=10, offset=10)
+
+    print("Page 1:", len(page_1))
+    print("Page 2:", len(page_2))
+
+    weekly_matches = fetch_all_matches(acc_id, days=7)
+    
+    print(f"Paginated weekly matches: {len(weekly_matches)}")
+
+    print("First page match:", page_1[0]["match_id"])
+    print("Second page match:", page_2[0]["match_id"])
     
     matches = fetch_match_history(acc_id, limit = 20)
     
@@ -53,6 +66,8 @@ def main():
     
     best_hero = get_best_hero_of_week(recent_matches)
     print_best_hero(best_hero,hero_names)
+    
+    
     
 if __name__ == "__main__":
     main()
