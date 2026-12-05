@@ -1,13 +1,12 @@
 # Dota 2 match analytics ETL pipeline
 
-Python scripts that fetch Dota 2 match data from OpenDota and print match summaries, player history, and hero performance.
+Fetch Dota 2 match data from OpenDota and explore player performance in the console, through a FastAPI endpoint, or in the React dashboard.
 
-The current workflow fetches data, calculates match statistics, and prints the results. Data storage and loading are planned.
+## What's new
 
-## Recent updates
-
-- Player history now includes a rolling seven-day summary with a match count, win rate, and per-hero results.
-- `src/main.py` is the player history entry point. It requests up to 100 matches and calls separate modules for API requests, analytics, and console output.
+- The console report fetches seven days of match history in pages of 100. It also prints pagination diagnostics for a 90-day window.
+- The weekly report ranks heroes with at least three matches by win rate, then by wins.
+- The FastAPI summary endpoint returns match counts, win rates, and the top eligible hero. The React dashboard displays the match counts and win rates for a sample account.
 
 ## Setup
 
@@ -45,31 +44,56 @@ The script prints:
 
 ## View player match history
 
-Set `acc_id` inside `main()` in [`src/main.py`](src/main.py) to the OpenDota account ID you want to inspect. The current example is `909467283`.
+Set `acc_id` in [`src/main.py`](src/main.py) to the OpenDota account ID you want to inspect. The example uses `909467283`. Use an account with at least 11 recorded matches because the pagination diagnostics read the first match from each of the first two pages.
 
 ```powershell
 .\.venv\Scripts\python.exe src/main.py
 ```
 
-The script prints the number of returned matches and lists each match ID, hero name, and win or loss from the player's perspective. It displays `Unknown Hero` when an ID has no name in the OpenDota lookup.
+The console lists up to 20 matches with localized hero names and win or loss results. It reports win rate and per-hero match counts, wins, and win rates for those matches and separately for the paginated seven-day history. It prints the top eligible hero for the week when one qualifies.
 
-The report shows the overall win rate and each hero's match count, wins, and win rate across the returned matches. It repeats those statistics for matches that started in the last seven days, measured from the time you run the script. The weekly summary uses the same returned matches, so it can omit older matches within the week if you played more than the request limit. If no matches qualify, the weekly win rate is shown as `0.00%` and the weekly hero summary has no rows.
+## Run the API and dashboard
 
-To change the request limit, edit `fetch_match_history(acc_id, limit=100)` in `main()`.
+From the repository root, install the server dependencies and start Uvicorn. Install `fastapi` and `uvicorn` separately from the packages in `requirements.txt`.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install fastapi uvicorn
+.\.venv\Scripts\python.exe -m uvicorn server:app --app-dir src --host 127.0.0.1 --port 8000
+```
+
+Use [the interactive API docs](http://127.0.0.1:8000/docs) to try these routes.
+
+| Route | Response |
+| --- | --- |
+| `GET /health` | Server status. |
+| `GET /api/players/{account_id}/summary` | Match count and win rate for up to 20 matches, weekly match count and win rate, and `best_hero` or `null` if no hero qualifies. |
+
+The API makes one OpenDota request for the seven-day window. The console fetches that window across multiple pages, so their weekly totals can differ.
+
+In a second terminal at the repository root, use Node.js 20.19+ on the 20.x line or Node.js 22.12+ and start Vite.
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the local URL that Vite prints. Vite proxies `/api` requests to the server on port 8000. To display a different account, edit the request URL in [`frontend/src/App.jsx`](frontend/src/App.jsx).
 
 ## Project files
 
 | File | Purpose |
 | --- | --- |
 | [`src/extract.py`](src/extract.py) | Fetches one match and prints its duration and team statistics. |
-| [`src/main.py`](src/main.py) | Runs the player history and weekly reports. |
-| [`src/api.py`](src/api.py) | Requests player match history from OpenDota. |
-| [`src/analytics.py`](src/analytics.py) | Determines match results, calculates win rates and per-hero statistics, and filters matches by start time. |
-| [`src/display.py`](src/display.py) | Prints match history and per-hero statistics. |
+| [`src/main.py`](src/main.py) | Runs the console player report and pagination diagnostics. |
+| [`src/api.py`](src/api.py) | Requests OpenDota player history with optional date filtering and pagination. |
+| [`src/analytics.py`](src/analytics.py) | Calculates match results and win rates, and ranks eligible weekly heroes. |
+| [`src/display.py`](src/display.py) | Prints the console reports. |
 | [`src/heroes.py`](src/heroes.py) | Maps OpenDota hero IDs to localized names. |
-| [`requirements.txt`](requirements.txt) | Lists the Python dependency. |
+| [`src/server.py`](src/server.py) | Exposes the health and player summary routes. |
+| [`frontend/`](frontend/) | Contains the React dashboard and Vite configuration. |
 
 ## Current limitations
 
-- Results are printed to the console. The scripts do not save data to files or a database.
-- API requests use a 15-second timeout and raise errors for unsuccessful HTTP responses. There is no retry logic.
+- Reports use live OpenDota responses. PostgreSQL storage and SQL analysis are planned.
+- OpenDota requests use a 15-second timeout and raise errors for unsuccessful HTTP responses.
