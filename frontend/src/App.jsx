@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import StatCard from './components/StatCard'
+import './App.css'
 
 function App() {
   const [player, setPlayer] = useState(null)
@@ -16,25 +18,46 @@ function App() {
   }, [])
 
   
+
 return (
-  <div>
-    <h1>Dota 2 Performance Hub</h1>
+  <div className="dashboard">
+    <header className="dashboard-header">
+      <h1>Dota 2 Performance Hub</h1>
+    </header>
+    
 
     {player ? (
       <div>
         <h2>Player Statistics</h2>
 
-        <p>Total Matches: {player.total_matches}</p>
-        <p>Win Rate: {player.win_rate}%</p>
-        <p>Weekly Matches: {player.weekly_matches}</p>
-        <p>Weekly Win Rate: {player.weekly_win_rate}%</p>
+        <div className="stats-grid">
+          <StatCard
+            title="Total Matches"
+            value={player.total_matches}
+          />
+
+          <StatCard
+            title="Win Rate"
+            value={`${player.win_rate}%`}
+          />
+
+          <StatCard
+            title="Weekly Matches"
+            value={player.weekly_matches}
+          />
+
+          <StatCard
+            title="Weekly Win Rate"
+            value={`${player.weekly_win_rate}%`}
+          />
+        </div>
       </div>
-      
     ) : (
       <p>Loading player statistics...</p>
     )}
   </div>
 )
+
 }
 
 export default App
