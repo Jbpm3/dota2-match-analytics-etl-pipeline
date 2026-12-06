@@ -4,6 +4,7 @@ import './App.css'
 
 function App() {
   const [player, setPlayer] = useState(null)
+  const [accountId, setAccountId] = useState('909467283')
 
   useEffect(() => {
     fetch('/api/players/909467283/summary')
