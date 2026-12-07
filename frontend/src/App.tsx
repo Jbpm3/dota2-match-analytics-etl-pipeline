@@ -1,50 +1,74 @@
 import { useEffect, useState } from 'react'
 import StatCard from './components/StatCard'
+import type { PlayerSummary } from './types/player'
 import './App.css'
 
 function App() {
-  const [player, setPlayer] = useState(null)
+  const [player, setPlayer] = useState<PlayerSummary | null>(null)
+  const [error, setError] = useState(null)
   const [accountId, setAccountId] = useState('909467283')
   const [searchedId, setSearchedId] = useState('909467283')
-
+  
   useEffect(() => {
-    setPlayer(null)
+    const controller = new AbortController()
 
-    fetch(`/api/players/${searchedId}/summary`)
+    setPlayer(null)
+    setError(null)
+
+    fetch(`/api/players/${searchedId}/summary`,{
+      signal: controller.signal
+    })
       .then(response => {
         if (!response.ok) {
-          throw new Error('Failed to fetch player')
+          throw new Error(`Failed to fetch player: ${response.status}`)
         }
         return response.json()
       })
       .then(data => setPlayer(data))
-      .catch(error => console.error(error))
+      .catch(err => {
+        if (err.name !== 'AbortError'){
+          setError(err.message)
+        }
+      })
+       return () => controller.abort()
   }, [searchedId])
 
   
+
 
 return (
   <div className="dashboard">
     <header className="dashboard-header">
       <h1>Dota 2 Performance Hub</h1>
+      <p>Track your matches, win rates, and hero performance.</p>
     </header>
-    
-    <form onSubmit={(e) => {
-    e.preventDefault()
-    setSearchedId(accountId.trim())
-  }}>
-    <input
-      type="text"
-      value={accountId}
-      onChange={(e) => setAccountId(e.target.value)}
-      placeholder="Enter Dota 2 Account ID"
-      required
-    />
 
-  <button type="submit">Search Player</button>
-</form>
+    {/* Player Search */}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        setSearchedId(accountId.trim())
+      }}
+    >
+      <input
+        type="text"
+        value={accountId}
+        onChange={(e) => setAccountId(e.target.value)}
+        placeholder="Enter Dota 2 Account ID"
+        required
+      />
 
-    {player ? (
+      <button type="submit">
+        Search Player
+      </button>
+    </form>
+
+    {/* Error, Player Statistics, or Loading */}
+    {error ? (
+      <p className="error-message">
+        {error}
+      </p>
+    ) : player ? (
       <div>
         <h2>Player Statistics</h2>
 
@@ -74,8 +98,6 @@ return (
       <p>Loading player statistics...</p>
     )}
   </div>
-)
-
-}
+)}
 
 export default App

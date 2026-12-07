@@ -78,3 +78,12 @@
     font-size: 26px;
   }
 }
+
+.error-message {
+  color: #ff8080;
+  background: #321d25;
+  border: 1px solid #743b49;
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 24px;
+}
