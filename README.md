@@ -6,7 +6,7 @@ Fetch Dota 2 match data from OpenDota and explore player performance in the cons
 
 - The console report fetches seven days of match history in pages of 100. It also prints pagination diagnostics for a 90-day window.
 - The weekly report ranks heroes with at least three matches by win rate, then by wins.
-- The FastAPI summary endpoint returns match counts, win rates, and the top eligible hero. The React dashboard displays the match counts and win rates for a sample account.
+- The FastAPI summary endpoint returns match counts, win rates, and the top eligible hero. The React and TypeScript dashboard lets you look up a player by Dota 2 account ID and displays four cards for match counts and win rates.
 
 ## Setup
 
@@ -78,7 +78,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL that Vite prints. Vite proxies `/api` requests to the server on port 8000. To display a different account, edit the request URL in [`frontend/src/App.jsx`](frontend/src/App.jsx).
+Open the local URL that Vite prints. Vite proxies `/api` requests to the server on port 8000. The dashboard opens with account `909467283`. To look up another player, enter their numeric Dota 2 account ID and select **Search Player**. The **Total Matches** and **Win Rate** cards cover up to 20 returned matches. The two weekly cards cover the seven-day history returned by the API. The dashboard displays an error message if the request fails.
 
 ## Project files
 
@@ -91,7 +91,7 @@ Open the local URL that Vite prints. Vite proxies `/api` requests to the server 
 | [`src/display.py`](src/display.py) | Prints the console reports. |
 | [`src/heroes.py`](src/heroes.py) | Maps OpenDota hero IDs to localized names. |
 | [`src/server.py`](src/server.py) | Exposes the health and player summary routes. |
-| [`frontend/`](frontend/) | Contains the React dashboard and Vite configuration. |
+| [`frontend/`](frontend/) | Contains the React and TypeScript dashboard and Vite configuration. |
 
 ## Current limitations
 
