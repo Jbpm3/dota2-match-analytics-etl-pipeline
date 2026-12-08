@@ -1,6 +1,7 @@
 export type BestHero = {
   hero_id: number
   hero_name: string
+  hero_image: string | null
   matches_played: number
   wins: number
   win_rate: number

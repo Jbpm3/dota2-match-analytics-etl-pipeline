@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from api import fetch_match_history
-from heroes import fetch_hero_names
+from heroes import fetch_hero_names, fetch_hero_image
 from analytics import (
     calculate_win_rate,
     filter_recent_matches,
@@ -43,6 +43,7 @@ def get_player_summary(account_id: int):
 
     if best_hero is not None:
         hero_id, stats = best_hero
+        hero_image = fetch_hero_image(hero_id)
 
         hero_names = fetch_hero_names()
         hero_name = hero_names.get(hero_id, "Unknown Hero")
@@ -50,6 +51,7 @@ def get_player_summary(account_id: int):
         player_summary["best_hero"] = {
             "hero_id": hero_id,
             "hero_name": hero_name,
+            "hero_image": hero_image,
             "matches_played": stats["matches_played"],
             "wins": stats["wins"],
             "win_rate": round(stats["win_rate"], 2)

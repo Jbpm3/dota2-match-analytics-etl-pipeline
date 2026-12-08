@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import StatCard from './components/StatCard'
 import type { PlayerSummary } from './types/player'
+import BestHeroCard from './components/BestHeroCard'
 import './App.css'
 
 function App() {
   const [player, setPlayer] = useState<PlayerSummary | null>(null)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState<string | null>(null)
   const [accountId, setAccountId] = useState('909467283')
   const [searchedId, setSearchedId] = useState('909467283')
   
@@ -93,6 +94,9 @@ return (
             value={`${player.weekly_win_rate}%`}
           />
         </div>
+
+        <BestHeroCard hero={player.best_hero} />
+
       </div>
     ) : (
       <p>Loading player statistics...</p>
