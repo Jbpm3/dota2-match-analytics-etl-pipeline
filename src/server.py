@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from api import fetch_match_history
+from api import fetch_match_history, fetch_all_matches
 from heroes import fetch_hero_names, fetch_hero_image
 from analytics import (
     calculate_win_rate,
@@ -27,9 +27,8 @@ def get_player_summary(account_id: int):
         "win_rate": round(win_rate, 2)
     }
 
-    recent_matches = fetch_match_history(
+    recent_matches = fetch_all_matches(
         account_id,
-        limit=None,
         days=7
     )
     weekly_win_rate = calculate_win_rate(recent_matches)
