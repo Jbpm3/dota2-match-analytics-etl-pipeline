@@ -7,6 +7,17 @@ def load_matches(account_id, matches):
 
     with get_connection() as conn:
         with conn.cursor() as cur:
+            
+            cur.execute("""
+                SELECT
+                current_database(),
+                current_schema(),
+                current_setting('search_path'),
+                to_regclass('public.player_matches')
+            """)
+
+            print("Database connection:", cur.fetchone())
+            
             for match in matches:
                 cur.execute(
                     """

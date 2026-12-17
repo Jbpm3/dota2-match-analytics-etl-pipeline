@@ -1,6 +1,7 @@
 import requests
 from heroes import fetch_hero_names
 from api import fetch_match_history, fetch_all_matches
+from load import load_matches
 
 from display import(
     print_match_history,
@@ -33,6 +34,10 @@ def main():
     match_ids = [match["match_id"] for match in test_matches]
 
     print(f"Unique match IDs: {len(set(match_ids))}")
+    
+    inserted = load_matches(acc_id, test_matches)
+
+    print(f"New matches inserted into PostgreSQL: {inserted}")
 
     weekly_matches = fetch_all_matches(acc_id, days=7)
     
