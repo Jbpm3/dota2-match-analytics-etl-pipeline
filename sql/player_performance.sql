@@ -8,7 +8,7 @@ SELECT
             THEN 1
             ELSE 0
         END
-    ) AS wins
+    ) AS wins,
     COUNT(*) - SUM(
         CASE
             WHEN (player_slot < 128 AND radiant_win = TRUE)
@@ -16,7 +16,7 @@ SELECT
             THEN 1
             ELSE 0
         END
-    ) AS losses
+    ) AS losses,
     ROUND(
     (
         SUM(
