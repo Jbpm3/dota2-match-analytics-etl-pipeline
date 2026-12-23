@@ -86,18 +86,6 @@ function App() {
 
   return (
     <main className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#overview" aria-label="Dota Analytics home">
-          <span className="brand-mark">D</span>
-          <span className="brand-name">
-            DOTA<span>ANALYTICS</span>
-          </span>
-        </a>
-
-        <div className="topbar-meta">
-          PERSONAL DASHBOARD
-        </div>
-      </header>
 
       <section className="hero-section" id="overview">
       <PlayerSearch

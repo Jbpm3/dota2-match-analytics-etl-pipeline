@@ -3,14 +3,14 @@
 :root {
   font-family: 'DM Sans', Arial, sans-serif;
   color: #eeeae3;
-  background: #101112;
+  background: #1A1412;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --page: #101112;
-  --surface: #181a1b;
+  --page: #3E1929E;
+  --surface: #3E1929E;
   --surface-raised: #1e2021;
   --border: #303234;
   --text: #eeeae3;
