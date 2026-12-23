@@ -11,7 +11,6 @@ function StatCard({
   title,
   value,
   description,
-  icon,
   progress,
   accent = 'neutral',
 }: StatCardProps) {
@@ -23,7 +22,6 @@ function StatCard({
   return (
     <article className={`stat-card stat-card-${accent}`}>
       <div className="stat-card-topline">
-        <span className="stat-icon" aria-hidden="true">{icon}</span>
         <span className="stat-label">{title}</span>
       </div>
 

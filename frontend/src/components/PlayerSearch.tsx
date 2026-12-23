@@ -36,9 +36,6 @@ function PlayerSearch({
         </button>
       </div>
 
-      <p id="search-hint">
-        Look up your player statistics using your Steam account ID.
-      </p>
     </form>
   )
 }

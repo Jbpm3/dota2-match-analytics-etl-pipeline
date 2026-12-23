@@ -84,7 +84,7 @@
 .player-search label {
   display: block;
   margin-bottom: 12px;
-  color: #b9b5ac;
+  color: #B5A197;
   font-size: 16px;
   font-weight: 900;
   letter-spacing: 0.24em;
@@ -245,7 +245,7 @@
 }
 
 .stat-label {
-  color: #6A5ACD;
+  color: #B5A197;
   font-size: 11px;
   font-weight: 600;
 }
@@ -307,7 +307,7 @@
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 4px;
-  background: linear-gradient(145deg, #202223, #181a1b);
+  background: #2A201C;
 }
 
 .best-hero-card {
@@ -416,11 +416,11 @@
 }
 
 .hero-record span:first-child {
-  color: #a9c29f;
+  color: #8FD16A;
 }
 
 .hero-record span:nth-child(2) {
-  color: #c78379;
+  color: #E5556E;
 }
 
 .empty-hero-state {

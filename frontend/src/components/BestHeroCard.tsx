@@ -12,7 +12,6 @@ function BestHeroCard({ hero }: BestHeroCardProps) {
           <p className="eyebrow">WEEKLY HIGHLIGHT</p>
           <h2>Best hero this week</h2>
         </div>
-        <span className="highlight-mark" aria-hidden="true">✦</span>
       </div>
 
       {hero ? (
