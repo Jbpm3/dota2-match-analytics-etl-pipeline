@@ -1,21 +1,66 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
 
 :root {
-  font-family: Inter, Arial, sans-serif;
-  color: #ffffff;
-  background-color: #11121a;
+  font-family: 'DM Sans', Arial, sans-serif;
+  color: #eeeae3;
+  background: #101112;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --page: #101112;
+  --surface: #181a1b;
+  --surface-raised: #1e2021;
+  --border: #303234;
+  --text: #eeeae3;
+  --muted: #92928e;
+  --dim: #666967;
+  --gold: #c6a66b;
+  --red: #a74d43;
+  --green: #91ae8b;
 }
 
 * {
   box-sizing: border-box;
 }
 
-body {
-  margin: 0;
+html {
   min-width: 320px;
+  scroll-behavior: smooth;
 }
 
-button, input {
+body {
+  min-width: 320px;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(145, 70, 57, 0.10), transparent 35rem),
+    var(--page);
+}
+
+body,
+button,
+input {
+  font-family: 'DM Sans', Arial, sans-serif;
+}
+
+button,
+input {
   font: inherit;
+}
+
+button,
+a,
+input {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  color: #101112;
+  background: var(--gold);
+}
+
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
 }
