@@ -129,13 +129,14 @@ function PlayerHeader({ player, syncing, onSync }: PlayerHeaderProps) {
       <div className="player-banner-right">
         <div className="header-metrics" aria-label="Recent player metrics">
           <dl className="header-metric">
+            <dt>Last Match</dt>
             <dd className="mono-num">
               {formatDateTime(player.last_match_played_at)}
             </dd>
-            <dt>Last Match</dt>
           </dl>
 
           <dl className="header-metric">
+            <dt>Last 20</dt>
             <dd className="mono-num">
               {hasRecent ? (
                 <>
@@ -147,21 +148,20 @@ function PlayerHeader({ player, syncing, onSync }: PlayerHeaderProps) {
                 '—'
               )}
             </dd>
-            <dt>Last 20</dt>
           </dl>
 
           <dl className="header-metric">
+            <dt>Win Rate</dt>
             <dd className={`header-metric-wr ${recentWinTone}`}>
               {hasRecent ? `${player.win_rate.toFixed(1)}%` : '—'}
             </dd>
-            <dt>Win Rate</dt>
           </dl>
 
           <dl className="header-metric">
+            <dt>Avg Duration</dt>
             <dd className="mono-num">
               {formatDuration(player.avg_duration_seconds)}
             </dd>
-            <dt>Avg Duration</dt>
           </dl>
         </div>
 

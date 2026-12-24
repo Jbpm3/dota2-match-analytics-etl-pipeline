@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import type { HeroStat } from '../../types/player'
+import type { HeroSortMetric, HeroStat } from '../../types/player'
 
 type HeroRowProps = {
   hero: HeroStat
   maxMatches: number
+  sortBy: HeroSortMetric
 }
 
 type AttributeMeta = {
@@ -41,7 +42,69 @@ function getHeroAbbr(name: string): string {
   return cleaned.slice(0, 3).toUpperCase()
 }
 
-function HeroRow({ hero, maxMatches }: HeroRowProps) {
+function formatShortDate(iso: string | null): string {
+  if (!iso) return '—'
+  const parsed = new Date(iso)
+  if (Number.isNaN(parsed.getTime())) return '—'
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+  }).format(parsed)
+}
+
+function renderTrailingMetric(hero: HeroStat, sortBy: HeroSortMetric) {
+  switch (sortBy) {
+    case 'net_wins': {
+      const sign = hero.net_wins > 0 ? '+' : ''
+      const tone =
+        hero.net_wins > 0
+          ? 'tone-win'
+          : hero.net_wins < 0
+            ? 'tone-loss'
+            : ''
+      return (
+        <span className={tone}>
+          {sign}
+          {hero.net_wins}
+        </span>
+      )
+    }
+    case 'kda':
+      return hero.avg_kda !== null ? (
+        <span style={{ color: 'var(--color-gold)' }}>
+          {hero.avg_kda.toFixed(2)}
+        </span>
+      ) : (
+        <span className="muted-val">—</span>
+      )
+    case 'kills':
+      return hero.avg_kills !== null ? (
+        <span>{hero.avg_kills.toFixed(1)}</span>
+      ) : (
+        <span className="muted-val">—</span>
+      )
+    case 'low_deaths':
+      return hero.avg_deaths !== null ? (
+        <span>{hero.avg_deaths.toFixed(1)}</span>
+      ) : (
+        <span className="muted-val">—</span>
+      )
+    case 'recent':
+      return <span className="muted-val">{formatShortDate(hero.last_played_at)}</span>
+    case 'win_rate':
+    case 'matches':
+    default:
+      return (
+        <>
+          <span className="tone-win">{hero.wins}</span>
+          <span className="record-sep">-</span>
+          <span className="tone-loss">{hero.losses}</span>
+        </>
+      )
+  }
+}
+
+function HeroRow({ hero, maxMatches, sortBy }: HeroRowProps) {
   const [failedImgUrl, setFailedImgUrl] = useState<string | null>(null)
   const attr = getAttributeMeta(hero.primary_attr)
   const isPositive = hero.win_rate >= 50
@@ -50,7 +113,10 @@ function HeroRow({ hero, maxMatches }: HeroRowProps) {
     hero.hero_image !== null && failedImgUrl !== hero.hero_image
   const matchBarWidth =
     maxMatches > 0 ? Math.max(6, (hero.matches_played / maxMatches) * 100) : 0
-  const wrBarWidth = Math.min(100, Math.max(hero.win_rate === 0 ? 5 : hero.win_rate, 0))
+  const wrBarWidth = Math.min(
+    100,
+    Math.max(hero.win_rate === 0 ? 5 : hero.win_rate, 0),
+  )
 
   return (
     <tr className="hero-table-row">
@@ -126,9 +192,7 @@ function HeroRow({ hero, maxMatches }: HeroRowProps) {
       </td>
 
       <td className="hero-cell-record mono-num">
-        <span className="tone-win">{hero.wins}</span>
-        <span className="record-sep">-</span>
-        <span className="tone-loss">{hero.losses}</span>
+        {renderTrailingMetric(hero, sortBy)}
       </td>
     </tr>
   )

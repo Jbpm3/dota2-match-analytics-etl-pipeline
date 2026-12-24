@@ -1,5 +1,20 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { TrendFilter, TrendPoint } from '../../types/player'
+
+function TrendArrow({ up }: { up: boolean }) {
+  return (
+    <svg
+      width="9"
+      height="9"
+      viewBox="0 0 12 12"
+      fill="currentColor"
+      className="trend-icon"
+      aria-hidden="true"
+    >
+      <path d={up ? 'M6 2.5L10.5 9.5H1.5L6 2.5Z' : 'M6 9.5L1.5 2.5H10.5L6 9.5Z'} />
+    </svg>
+  )
+}
 
 type WinRateChartProps = {
   points: TrendPoint[]
@@ -89,6 +104,38 @@ function WinRateChart({
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
   const [customInput, setCustomInput] = useState('')
   const [customError, setCustomError] = useState<string | null>(null)
+  const dotRefs = useRef<(SVGCircleElement | null)[]>([])
+
+  function handleDotKeyDown(
+    event: KeyboardEvent<SVGCircleElement>,
+    index: number,
+  ) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      setSelectedIndex(index)
+      return
+    }
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault()
+      const delta = event.key === 'ArrowRight' ? 1 : -1
+      const next = (index + delta + points.length) % points.length
+      setSelectedIndex(next)
+      dotRefs.current[next]?.focus()
+      return
+    }
+    if (event.key === 'Home') {
+      event.preventDefault()
+      setSelectedIndex(0)
+      dotRefs.current[0]?.focus()
+      return
+    }
+    if (event.key === 'End') {
+      event.preventDefault()
+      const last = points.length - 1
+      setSelectedIndex(last)
+      dotRefs.current[last]?.focus()
+    }
+  }
 
   const activePoint =
     points.length > 0
@@ -158,7 +205,6 @@ function WinRateChart({
       : ''
 
   const activeIsWin = activePoint ? activePoint.win_rate >= 50 : true
-  const directionSymbol = activeIsWin ? '▲' : '▼'
   const readoutPrefix =
     selectedIndex !== null
       ? granularity === 'day'
@@ -182,8 +228,9 @@ function WinRateChart({
               <>
                 {readoutPrefix} ({formatBucketLabel(activePoint.week_start)}):{' '}
                 <strong className={activeIsWin ? 'tone-win' : 'tone-loss'}>
-                  {directionSymbol} {activePoint.win_rate.toFixed(1)}% (
-                  {activePoint.wins}W–{activePoint.losses}L)
+                  <TrendArrow up={activeIsWin} />
+                  {activePoint.win_rate.toFixed(1)}% ({activePoint.wins}W–
+                  {activePoint.losses}L)
                 </strong>
                 , {activePoint.matches_played}{' '}
                 {activePoint.matches_played === 1 ? 'game' : 'games'}
@@ -271,8 +318,8 @@ function WinRateChart({
             >
               <defs>
                 <linearGradient id="roshanEmberArea" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#FF8A3D" stopOpacity="0.18" />
-                  <stop offset="100%" stopColor="#FF8A3D" stopOpacity="0" />
+                  <stop offset="0%" stopColor="var(--color-ember)" stopOpacity="0.18" />
+                  <stop offset="100%" stopColor="var(--color-ember)" stopOpacity="0" />
                 </linearGradient>
               </defs>
 
@@ -286,7 +333,7 @@ function WinRateChart({
                       y1={y}
                       x2={width - padR}
                       y2={y}
-                      stroke={isMid ? '#B5A197' : '#3A2C25'}
+                      stroke={isMid ? 'var(--color-muted)' : 'var(--color-border)'}
                       strokeOpacity={isMid ? 0.55 : 0.45}
                       strokeDasharray={isMid ? '4 4' : undefined}
                     />
@@ -294,7 +341,7 @@ function WinRateChart({
                       x={padL - 8}
                       y={y + 4}
                       textAnchor="end"
-                      fill={isMid ? '#F3E9E2' : '#B5A197'}
+                      fill={isMid ? 'var(--color-text)' : 'var(--color-muted)'}
                       fontSize="11"
                     >
                       {tick}%
@@ -308,7 +355,7 @@ function WinRateChart({
                   <path d={areaPath} fill="url(#roshanEmberArea)" />
                   <polyline
                     fill="none"
-                    stroke="#FF8A3D"
+                    stroke="var(--color-ember)"
                     strokeWidth="2.2"
                     strokeLinejoin="round"
                     strokeLinecap="round"
@@ -335,18 +382,21 @@ function WinRateChart({
                         x={coord.x}
                         y={height - 6}
                         textAnchor="middle"
-                        fill="#B5A197"
+                        fill="var(--color-muted)"
                         fontSize="11"
                       >
                         {coord.label}
                       </text>
                     )}
                     <circle
+                      ref={(el) => {
+                        dotRefs.current[index] = el
+                      }}
                       cx={coord.x}
                       cy={coord.y}
                       r={isPointSelected ? 5.5 : 4.5}
-                      fill={isAbove ? '#8FD16A' : '#1A1412'}
-                      stroke={isAbove ? '#1A1412' : '#E5556E'}
+                      fill={isAbove ? 'var(--color-win)' : 'var(--color-background)'}
+                      stroke={isAbove ? 'var(--color-background)' : 'var(--color-loss)'}
                       strokeWidth={isAbove ? 1.8 : 2.2}
                       className="chart-dot"
                       tabIndex={0}
@@ -355,6 +405,7 @@ function WinRateChart({
                       onMouseEnter={() => setSelectedIndex(index)}
                       onFocus={() => setSelectedIndex(index)}
                       onClick={() => setSelectedIndex(index)}
+                      onKeyDown={(event) => handleDotKeyDown(event, index)}
                     />
                   </g>
                 )

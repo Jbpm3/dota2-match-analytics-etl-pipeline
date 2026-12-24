@@ -1,6 +1,41 @@
 import requests
 
 
+def search_players(query, limit=8):
+    url = "https://api.opendota.com/api/search"
+    response = requests.get(url, params={"q": query}, timeout=10)
+    response.raise_for_status()
+    data = response.json()
+    if not isinstance(data, list):
+        return []
+
+    results = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        account_id = item.get("account_id")
+        if not isinstance(account_id, int):
+            continue
+        persona_name = item.get("personaname")
+        results.append(
+            {
+                "account_id": account_id,
+                "persona_name": str(persona_name).strip()
+                if persona_name
+                else f"Account #{account_id}",
+                "avatar_url": item.get("avatarfull"),
+                "last_match_time": item.get("last_match_time"),
+                "similarity": float(item["similarity"])
+                if isinstance(item.get("similarity"), (int, float))
+                else None,
+            }
+        )
+        if len(results) >= limit:
+            break
+
+    return results
+
+
 def fetch_player_profile(acc_id):
     url = f"https://api.opendota.com/api/players/{acc_id}"
     response = requests.get(url, timeout=15)

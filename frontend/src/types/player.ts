@@ -1,5 +1,18 @@
 export type QueueMode = 'all' | 'ranked' | 'unranked' | 'turbo'
 
+export type HeroSortMetric =
+  | 'win_rate'
+  | 'matches'
+  | 'net_wins'
+  | 'kda'
+  | 'kills'
+  | 'low_deaths'
+  | 'recent'
+
+export type HeroWindowFilter =
+  | { kind: 'days'; days: number }
+  | { kind: 'all' }
+
 export type PlayerProfile = {
   persona_name: string | null
   avatar_url: string | null
@@ -58,14 +71,21 @@ export type HeroStat = {
   matches_played: number
   wins: number
   losses: number
+  net_wins: number
   win_rate: number
   qualified: boolean
+  avg_kills: number | null
+  avg_deaths: number | null
+  avg_assists: number | null
+  avg_kda: number | null
+  last_played_at: string | null
 }
 
 export type HeroesResponse = {
   account_id: number
   mode: QueueMode
   window_days: number | null
+  sort_by: HeroSortMetric
   min_matches: number
   heroes: HeroStat[]
 }
@@ -103,6 +123,19 @@ export type SyncResponse = {
   inserted_matches: number
   stored_matches: number
   last_synced_at: string
+}
+
+export type PlayerSearchResult = {
+  account_id: number
+  persona_name: string
+  avatar_url: string | null
+  last_match_time: string | null
+  similarity: number | null
+}
+
+export type PlayerSearchResponse = {
+  query: string
+  results: PlayerSearchResult[]
 }
 
 export type SavedAccount = {

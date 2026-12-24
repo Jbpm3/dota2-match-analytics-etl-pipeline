@@ -1,4 +1,3 @@
-import type { FormEvent } from 'react'
 import Navbar from '../components/layout/Navbar'
 import PlayerSearch from '../components/layout/PlayerSearch'
 import SavedAccountsBar from '../components/dashboard/SavedAccountsBar'
@@ -7,7 +6,9 @@ import WinRateChart from '../components/dashboard/WinRateChart'
 import TopHeroes from '../components/dashboard/TopHeroes'
 import InsightsPanel from '../components/dashboard/InsightsPanel'
 import type {
+  HeroSortMetric,
   HeroStat,
+  HeroWindowFilter,
   InsightItem,
   PlayerSummary,
   QueueMode,
@@ -31,6 +32,10 @@ interface OverviewProps {
   trendsLoading: boolean
   trendsError: string | null
   heroes: HeroStat[]
+  heroSortBy: HeroSortMetric
+  heroWindow: HeroWindowFilter
+  heroesLoading: boolean
+  heroesError: string | null
   insights: InsightItem[]
   accountId: string
   activeAccountId: string
@@ -42,15 +47,17 @@ interface OverviewProps {
   error: string | null
   syncNotice: string | null
   onAccountIdChange: (value: string) => void
-  onSearch: (event: FormEvent<HTMLFormElement>) => void
-  onSelectSavedAccount: (accountId: string) => void
+  onSelectAccount: (accountId: string, label?: string) => void
   onTogglePinAccount: (accountId: string) => void
   onRemoveSavedAccount: (accountId: string) => void
   onUndoRemoveAccount: () => void
   onModeChange: (mode: QueueMode) => void
   onTrendFilterChange: (filter: TrendFilter) => void
+  onHeroSortChange: (sortBy: HeroSortMetric) => void
+  onHeroWindowChange: (windowFilter: HeroWindowFilter) => void
   onRetryOverview: () => void
   onRetryTrends: () => void
+  onRetryHeroes: () => void
   onSync: () => void
 }
 
@@ -62,6 +69,10 @@ function Overview({
   trendsLoading,
   trendsError,
   heroes,
+  heroSortBy,
+  heroWindow,
+  heroesLoading,
+  heroesError,
   insights,
   accountId,
   activeAccountId,
@@ -73,15 +84,17 @@ function Overview({
   error,
   syncNotice,
   onAccountIdChange,
-  onSearch,
-  onSelectSavedAccount,
+  onSelectAccount,
   onTogglePinAccount,
   onRemoveSavedAccount,
   onUndoRemoveAccount,
   onModeChange,
   onTrendFilterChange,
+  onHeroSortChange,
+  onHeroWindowChange,
   onRetryOverview,
   onRetryTrends,
+  onRetryHeroes,
   onSync,
 }: OverviewProps) {
   return (
@@ -92,7 +105,7 @@ function Overview({
           accountId={accountId}
           loading={loading}
           onAccountIdChange={onAccountIdChange}
-          onSubmit={onSearch}
+          onSelectAccount={onSelectAccount}
         />
       </header>
 
@@ -154,7 +167,7 @@ function Overview({
             <SavedAccountsBar
               accounts={savedAccounts}
               activeAccountId={activeAccountId}
-              onSelect={onSelectSavedAccount}
+              onSelect={onSelectAccount}
               onTogglePin={onTogglePinAccount}
               onRemove={onRemoveSavedAccount}
             />
@@ -182,6 +195,32 @@ function Overview({
             </div>
           )}
 
+          {player.stored_matches === 0 && (
+            <div
+              className="private-profile-notice"
+              role="status"
+              aria-live="polite"
+            >
+              <div>
+                <strong>No public matches found in the last 90 days</strong>
+                <p>
+                  This account either has no recent matches or has{' '}
+                  <code>Expose Public Match Data</code> turned off in Dota 2 (
+                  <code>Settings &gt; Social</code>). Once enabled, click{' '}
+                  <strong>Sync now</strong> above.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="retry-btn"
+                disabled={syncing}
+                onClick={onSync}
+              >
+                {syncing ? 'Syncing…' : 'Sync now'}
+              </button>
+            </div>
+          )}
+
           <WinRateChart
             points={trends}
             granularity={trendGranularity}
@@ -195,10 +234,13 @@ function Overview({
           <div className="dotabuff-grid">
             <TopHeroes
               heroes={heroes}
-              weeklyMatches={player.weekly_matches}
-              weeklyWinRate={player.weekly_win_rate}
-              bestHeroName={player.best_hero?.hero_name ?? null}
-              loading={false}
+              sortBy={heroSortBy}
+              windowFilter={heroWindow}
+              loading={heroesLoading}
+              error={heroesError}
+              onSortChange={onHeroSortChange}
+              onWindowChange={onHeroWindowChange}
+              onRetry={onRetryHeroes}
             />
             <InsightsPanel insights={insights} loading={false} />
           </div>

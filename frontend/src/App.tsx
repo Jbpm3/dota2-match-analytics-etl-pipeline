@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import Overview from './pages/Overview'
 import {
   fetchPlayerHeroes,
@@ -8,7 +8,9 @@ import {
   syncPlayerAccount,
 } from './services/playerApi'
 import type {
+  HeroSortMetric,
   HeroStat,
+  HeroWindowFilter,
   InsightItem,
   PlayerSummary,
   QueueMode,
@@ -144,8 +146,14 @@ function App() {
   const [trendFilter, setTrendFilter] = useState<TrendFilter>(
     initialState.trendFilter,
   )
+  const [heroSortBy, setHeroSortBy] = useState<HeroSortMetric>('win_rate')
+  const [heroWindow, setHeroWindow] = useState<HeroWindowFilter>({
+    kind: 'days',
+    days: 7,
+  })
   const [refreshTick, setRefreshTick] = useState(0)
   const [trendsRetryTick, setTrendsRetryTick] = useState(0)
+  const [heroesRetryTick, setHeroesRetryTick] = useState(0)
 
   const [player, setPlayer] = useState<PlayerSummary | null>(null)
   const [heroes, setHeroes] = useState<HeroStat[]>([])
@@ -158,6 +166,8 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [trendsLoading, setTrendsLoading] = useState(true)
   const [trendsError, setTrendsError] = useState<string | null>(null)
+  const [heroesLoading, setHeroesLoading] = useState(true)
+  const [heroesError, setHeroesError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [syncNotice, setSyncNotice] = useState<string | null>(null)
@@ -194,17 +204,9 @@ function App() {
       setError(null)
 
       try {
-        const [summaryData, heroesData, insightsData] = await Promise.all([
+        const [summaryData, insightsData] = await Promise.all([
           fetchPlayerSummary({
             accountId: searchedId,
-            mode,
-            signal: controller.signal,
-          }),
-          fetchPlayerHeroes({
-            accountId: searchedId,
-            days: 7,
-            minMatches: 3,
-            limit: 6,
             mode,
             signal: controller.signal,
           }),
@@ -217,7 +219,6 @@ function App() {
         ])
 
         setPlayer(summaryData)
-        setHeroes(heroesData.heroes)
         setInsights(insightsData.insights)
 
         const resolvedLabel =
@@ -244,7 +245,6 @@ function App() {
           return
         }
         setPlayer(null)
-        setHeroes([])
         setInsights([])
         setError(
           err instanceof Error
@@ -261,6 +261,44 @@ function App() {
     void loadCoreOverview()
     return () => controller.abort()
   }, [searchedId, mode, refreshTick])
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadHeroes() {
+      setHeroesLoading(true)
+      setHeroesError(null)
+      try {
+        const data = await fetchPlayerHeroes({
+          accountId: searchedId,
+          window: heroWindow,
+          sortBy: heroSortBy,
+          minMatches: 3,
+          limit: 8,
+          mode,
+          signal: controller.signal,
+        })
+        setHeroes(data.heroes)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return
+        }
+        setHeroes([])
+        setHeroesError(
+          err instanceof Error
+            ? err.message
+            : `Failed to fetch hero performance for account ${searchedId}.`,
+        )
+      } finally {
+        if (!controller.signal.aborted) {
+          setHeroesLoading(false)
+        }
+      }
+    }
+
+    void loadHeroes()
+    return () => controller.abort()
+  }, [searchedId, mode, heroWindow, heroSortBy, refreshTick, heroesRetryTick])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -298,26 +336,31 @@ function App() {
     return () => controller.abort()
   }, [searchedId, mode, trendFilter, refreshTick, trendsRetryTick])
 
-  function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-
-    const normalizedId = accountId.trim()
+  function handleSelectAccount(nextId: string, label?: string) {
+    const normalizedId = nextId.trim()
     if (!/^\d+$/.test(normalizedId)) {
-      setError('Enter a valid numeric Dota 2 account ID.')
+      setError('Enter a valid numeric Dota 2 Friend ID or pick a player from search.')
       return
     }
 
+    setError(null)
     setSyncNotice(null)
     setRemovedAccount(null)
     setAccountId(normalizedId)
     setSearchedId(normalizedId)
-  }
 
-  function handleSelectSavedAccount(nextId: string) {
-    setSyncNotice(null)
-    setRemovedAccount(null)
-    setAccountId(nextId)
-    setSearchedId(nextId)
+    if (label && label.trim()) {
+      const cleanLabel = label.trim()
+      setSavedAccounts((prev) => {
+        if (prev.some((item) => item.accountId === normalizedId)) {
+          return prev
+        }
+        return [
+          { accountId: normalizedId, label: cleanLabel, pinned: false },
+          ...prev,
+        ].slice(0, MAX_SAVED_ACCOUNTS)
+      })
+    }
   }
 
   function handleTogglePinAccount(targetId: string) {
@@ -392,6 +435,10 @@ function App() {
       trendsLoading={trendsLoading}
       trendsError={trendsError}
       heroes={heroes}
+      heroSortBy={heroSortBy}
+      heroWindow={heroWindow}
+      heroesLoading={heroesLoading}
+      heroesError={heroesError}
       insights={insights}
       accountId={accountId}
       activeAccountId={searchedId}
@@ -403,15 +450,17 @@ function App() {
       error={error}
       syncNotice={syncNotice}
       onAccountIdChange={setAccountId}
-      onSearch={handleSearch}
-      onSelectSavedAccount={handleSelectSavedAccount}
+      onSelectAccount={handleSelectAccount}
       onTogglePinAccount={handleTogglePinAccount}
       onRemoveSavedAccount={handleRemoveSavedAccount}
       onUndoRemoveAccount={handleUndoRemoveAccount}
       onModeChange={setMode}
       onTrendFilterChange={setTrendFilter}
+      onHeroSortChange={setHeroSortBy}
+      onHeroWindowChange={setHeroWindow}
       onRetryOverview={() => setRefreshTick((tick) => tick + 1)}
       onRetryTrends={() => setTrendsRetryTick((tick) => tick + 1)}
+      onRetryHeroes={() => setHeroesRetryTick((tick) => tick + 1)}
       onSync={handleSync}
     />
   )

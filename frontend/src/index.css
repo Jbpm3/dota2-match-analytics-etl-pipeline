@@ -3,10 +3,17 @@
   --color-card: #241C18;
   --color-card-alt: #1F1815;
   --color-card-raised: #332620;
+  --color-popover: #1C1512;
+  --color-table-head: #1C1613;
+  --color-row-border: #2C221D;
+  --color-error-surface: #221614;
+  --color-notice-surface: #251D16;
   --color-border: #3A2C25;
   --color-border-strong: #4A3830;
   --color-text: #F3E9E2;
+  --color-text-soft: #D4C5BC;
   --color-muted: #B5A197;
+  --color-muted-dim: #9C897F;
   --color-ember: #FF8A3D;
   --color-ember-hover: #FFA366;
   --color-ember-deep: #B8521F;
@@ -44,6 +51,8 @@
 html {
   min-width: 320px;
   scroll-behavior: smooth;
+  scrollbar-color: var(--color-border-strong) var(--color-background);
+  scrollbar-width: thin;
 }
 
 body {
@@ -55,13 +64,20 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
+}
+
+input,
+textarea {
+  caret-color: var(--color-ember);
 }
 
 button,
 a,
-input {
+input,
+select {
   -webkit-tap-highlight-color: transparent;
 }
 

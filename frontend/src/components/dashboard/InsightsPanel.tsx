@@ -1,5 +1,20 @@
 import type { InsightItem } from '../../types/player'
 
+function TrendArrow({ up }: { up: boolean }) {
+  return (
+    <svg
+      width="9"
+      height="9"
+      viewBox="0 0 12 12"
+      fill="currentColor"
+      className="trend-icon"
+      aria-hidden="true"
+    >
+      <path d={up ? 'M6 2.5L10.5 9.5H1.5L6 2.5Z' : 'M6 9.5L1.5 2.5H10.5L6 9.5Z'} />
+    </svg>
+  )
+}
+
 type InsightsPanelProps = {
   insights: InsightItem[]
   loading: boolean
@@ -41,8 +56,6 @@ function InsightsPanel({ insights, loading }: InsightsPanelProps) {
                   : isWin
                     ? 'tone-win'
                     : 'tone-loss'
-              const symbol =
-                item.tone === 'neutral' ? '' : isWin ? '▲ ' : '▼ '
 
               if (item.buckets && item.buckets.length > 0) {
                 return (
@@ -90,7 +103,7 @@ function InsightsPanel({ insights, loading }: InsightsPanelProps) {
                     <p>{item.text}</p>
                   </div>
                   <span className={`pattern-metric mono-num ${metricClass}`}>
-                    {symbol}
+                    {item.tone !== 'neutral' && <TrendArrow up={isWin} />}
                     {item.win_rate.toFixed(1)}%
                   </span>
                 </article>

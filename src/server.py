@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 import logging
+import threading
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -8,7 +9,7 @@ import psycopg
 from pydantic import BaseModel
 import requests
 
-from api import fetch_all_matches, fetch_player_profile
+from api import fetch_all_matches, fetch_player_profile, search_players
 from database import ensure_schema
 from heroes import sync_heroes_if_stale
 from load import load_matches, upsert_player_profile
@@ -23,6 +24,28 @@ from queries import (
 
 logger = logging.getLogger(__name__)
 QueueMode = Literal["all", "ranked", "unranked", "turbo"]
+HeroSortMetric = Literal[
+    "win_rate",
+    "matches",
+    "net_wins",
+    "kda",
+    "kills",
+    "low_deaths",
+    "recent",
+]
+
+
+_sync_locks: dict[int, threading.Lock] = {}
+_sync_locks_guard = threading.Lock()
+
+
+def _get_account_lock(account_id: int) -> threading.Lock:
+    with _sync_locks_guard:
+        lock = _sync_locks.get(account_id)
+        if lock is None:
+            lock = threading.Lock()
+            _sync_locks[account_id] = lock
+        return lock
 
 
 @asynccontextmanager
@@ -95,14 +118,21 @@ class HeroStatResponse(BaseModel):
     matches_played: int
     wins: int
     losses: int
+    net_wins: int
     win_rate: float
     qualified: bool
+    avg_kills: float | None = None
+    avg_deaths: float | None = None
+    avg_assists: float | None = None
+    avg_kda: float | None = None
+    last_played_at: datetime | None = None
 
 
 class HeroesResponse(BaseModel):
     account_id: int
     mode: QueueMode
     window_days: int | None
+    sort_by: HeroSortMetric
     min_matches: int
     heroes: list[HeroStatResponse]
 
@@ -138,6 +168,19 @@ class SyncResponse(BaseModel):
     inserted_matches: int
     stored_matches: int
     last_synced_at: datetime
+
+
+class PlayerSearchResultResponse(BaseModel):
+    account_id: int
+    persona_name: str
+    avatar_url: str | None = None
+    last_match_time: str | None = None
+    similarity: float | None = None
+
+
+class PlayerSearchResponse(BaseModel):
+    query: str
+    results: list[PlayerSearchResultResponse]
 
 
 def _raise_upstream_error(exc: Exception) -> None:
@@ -200,26 +243,46 @@ def _sync_account(account_id: int, days: int = 90) -> dict:
 
 
 def _ensure_player_synced(account_id: int) -> None:
-    try:
-        ensure_schema()
-        status = get_sync_status(account_id)
-    except Exception as exc:
-        _raise_upstream_error(exc)
-
-    if status is None:
-        _sync_account(account_id, days=90)
-    else:
+    lock = _get_account_lock(account_id)
+    with lock:
         try:
-            sync_heroes_if_stale()
+            ensure_schema()
+            status = get_sync_status(account_id)
         except Exception as exc:
-            logger.warning("Hero metadata refresh skipped: %s", exc)
-        if not has_player_profile(account_id):
-            _refresh_profile_best_effort(account_id)
+            _raise_upstream_error(exc)
+
+        if status is None:
+            _sync_account(account_id, days=90)
+        else:
+            try:
+                sync_heroes_if_stale()
+            except Exception as exc:
+                logger.warning("Hero metadata refresh skipped: %s", exc)
+            if not has_player_profile(account_id):
+                _refresh_profile_best_effort(account_id)
 
 
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+
+@app.get("/api/players/search", response_model=PlayerSearchResponse)
+def search_player_profiles(
+    q: str = Query(..., min_length=2, max_length=64),
+    limit: int = Query(default=8, ge=1, le=20),
+):
+    cleaned = q.strip()
+    if len(cleaned) < 2:
+        raise HTTPException(
+            status_code=422,
+            detail="Enter at least 2 characters to search by player name.",
+        )
+    try:
+        results = search_players(cleaned, limit=limit)
+        return {"query": cleaned, "results": results}
+    except Exception as exc:
+        _raise_upstream_error(exc)
 
 
 @app.post("/api/players/{account_id}/sync", response_model=SyncResponse)
@@ -285,23 +348,28 @@ def player_trends(
 def player_heroes(
     account_id: int,
     days: int | None = Query(default=7, ge=1, le=365),
+    all_time: bool = Query(default=False),
     min_matches: int = Query(default=3, ge=1, le=50),
     limit: int | None = Query(default=None, ge=1, le=200),
     mode: QueueMode = Query(default="all"),
+    sort_by: HeroSortMetric = Query(default="win_rate"),
 ):
+    effective_days = None if all_time else days
     _ensure_player_synced(account_id)
     try:
         heroes = get_hero_performance(
             account_id,
-            days=days,
+            days=effective_days,
             min_matches=min_matches,
             limit=limit,
             mode=mode,
+            sort_by=sort_by,
         )
         return {
             "account_id": account_id,
             "mode": mode,
-            "window_days": days,
+            "window_days": effective_days,
+            "sort_by": sort_by,
             "min_matches": min_matches,
             "heroes": heroes,
         }

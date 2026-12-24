@@ -1,11 +1,14 @@
 import os
 from pathlib import Path
+import threading
 import psycopg
 from dotenv import load_dotenv
 
 load_dotenv()
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "sql" / "schema.sql"
+_schema_lock = threading.Lock()
+_schema_initialized = False
 
 
 def get_connection():
@@ -26,7 +29,14 @@ def get_connection():
 
 
 def ensure_schema():
-    schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(schema_sql)
+    global _schema_initialized
+    if _schema_initialized:
+        return
+    with _schema_lock:
+        if _schema_initialized:
+            return
+        schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(schema_sql)
+        _schema_initialized = True

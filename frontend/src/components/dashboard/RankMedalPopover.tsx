@@ -47,12 +47,19 @@ function RankMedalPopover({ profile }: RankMedalPopoverProps) {
   const showMedalImage = failedIconUrl !== rank.medalIconUrl
   const showStarImage =
     rank.starIconUrl !== null && failedStarUrl !== rank.starIconUrl
-  const estimatedMmr = profile?.estimated_mmr ?? null
 
   return (
     <div
       ref={wrapRef}
       className={`rank-medal-wrap${pinned ? ' pinned' : ''}`}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          setPinned(false)
+          if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur()
+          }
+        }
+      }}
     >
       <button
         type="button"
@@ -103,13 +110,19 @@ function RankMedalPopover({ profile }: RankMedalPopoverProps) {
               {rank.label}
             </span>
             <span className="rank-chevron" aria-hidden="true">
-              ▾
+              <svg
+                width="11"
+                height="11"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 6l4 4 4-4" />
+              </svg>
             </span>
-          </div>
-          <div className="rank-mmr-line mono-num">
-            {estimatedMmr !== null
-              ? `~${estimatedMmr.toLocaleString()} MMR`
-              : 'Est. MMR n/a'}
           </div>
           <div className="rank-bracket-line mono-num">{rank.range}</div>
         </div>
@@ -128,15 +141,6 @@ function RankMedalPopover({ profile }: RankMedalPopoverProps) {
               <strong style={{ color: 'var(--color-ember)' }}>
                 {rank.label} ({rank.range})
               </strong>
-              {estimatedMmr !== null && (
-                <>
-                  {' '}
-                  — OpenDota estimate{' '}
-                  <strong className="mono-num">
-                    ~{estimatedMmr.toLocaleString()}
-                  </strong>
-                </>
-              )}
             </p>
           </div>
           <span className="rank-pin-hint">
@@ -215,10 +219,10 @@ function RankMedalPopover({ profile }: RankMedalPopoverProps) {
         </div>
 
         <p className="rank-popover-note">
-          Valve does not expose private MMR in public APIs. OpenDota supplies
-          the official <code>rank_tier</code> medal and an estimated MMR;
-          brackets follow standard Glicko star thresholds (~154 MMR/star
-          Herald–Ancient, ~200/star Divine, 5,620+ Immortal).
+          Valve does not expose exact private MMR in public APIs. This medal
+          comes from Valve&apos;s official <code>rank_tier</code>; star brackets
+          follow standard Glicko thresholds (~154 MMR/star Herald–Ancient,
+          ~200/star Divine, 5,620+ Immortal).
         </p>
       </div>
     </div>

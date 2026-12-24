@@ -1,11 +1,15 @@
 import type {
   BestHero,
   HeroesResponse,
+  HeroSortMetric,
   HeroStat,
+  HeroWindowFilter,
   InsightItem,
   InsightsResponse,
   PaceBucket,
   PlayerProfile,
+  PlayerSearchResponse,
+  PlayerSearchResult,
   PlayerSummary,
   QueueMode,
   SyncResponse,
@@ -101,6 +105,18 @@ function isTrendsResponse(value: unknown): value is TrendsResponse {
   )
 }
 
+function isHeroSortMetric(value: unknown): value is HeroSortMetric {
+  return (
+    value === 'win_rate' ||
+    value === 'matches' ||
+    value === 'net_wins' ||
+    value === 'kda' ||
+    value === 'kills' ||
+    value === 'low_deaths' ||
+    value === 'recent'
+  )
+}
+
 function isHeroStat(value: unknown): value is HeroStat {
   if (!isRecord(value)) return false
   return (
@@ -111,8 +127,14 @@ function isHeroStat(value: unknown): value is HeroStat {
     typeof value.matches_played === 'number' &&
     typeof value.wins === 'number' &&
     typeof value.losses === 'number' &&
+    typeof value.net_wins === 'number' &&
     typeof value.win_rate === 'number' &&
-    typeof value.qualified === 'boolean'
+    typeof value.qualified === 'boolean' &&
+    isNumberOrNull(value.avg_kills) &&
+    isNumberOrNull(value.avg_deaths) &&
+    isNumberOrNull(value.avg_assists) &&
+    isNumberOrNull(value.avg_kda) &&
+    isStringOrNull(value.last_played_at)
   )
 }
 
@@ -122,6 +144,7 @@ function isHeroesResponse(value: unknown): value is HeroesResponse {
     typeof value.account_id === 'number' &&
     isQueueMode(value.mode) &&
     isNumberOrNull(value.window_days) &&
+    isHeroSortMetric(value.sort_by) &&
     typeof value.min_matches === 'number' &&
     Array.isArray(value.heroes) &&
     value.heroes.every(isHeroStat)
@@ -178,6 +201,26 @@ function isSyncResponse(value: unknown): value is SyncResponse {
     typeof value.inserted_matches === 'number' &&
     typeof value.stored_matches === 'number' &&
     typeof value.last_synced_at === 'string'
+  )
+}
+
+function isPlayerSearchResult(value: unknown): value is PlayerSearchResult {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.account_id === 'number' &&
+    typeof value.persona_name === 'string' &&
+    isStringOrNull(value.avatar_url) &&
+    isStringOrNull(value.last_match_time) &&
+    isNumberOrNull(value.similarity)
+  )
+}
+
+function isPlayerSearchResponse(value: unknown): value is PlayerSearchResponse {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.query === 'string' &&
+    Array.isArray(value.results) &&
+    value.results.every(isPlayerSearchResult)
   )
 }
 
@@ -246,17 +289,23 @@ export function fetchPlayerTrends(options: {
 
 export function fetchPlayerHeroes(options: {
   accountId: string
-  days?: number
+  window: HeroWindowFilter
+  sortBy: HeroSortMetric
   minMatches?: number
   limit?: number
   mode: QueueMode
   signal?: AbortSignal
 }): Promise<HeroesResponse> {
   const params = new URLSearchParams({
-    days: String(options.days ?? 7),
     min_matches: String(options.minMatches ?? 3),
     mode: options.mode,
+    sort_by: options.sortBy,
   })
+  if (options.window.kind === 'all') {
+    params.set('all_time', 'true')
+  } else {
+    params.set('days', String(options.window.days))
+  }
   if (options.limit !== undefined) {
     params.set('limit', String(options.limit))
   }
@@ -295,5 +344,21 @@ export function syncPlayerAccount(options: {
     `/api/players/${options.accountId}/sync?${params.toString()}`,
     isSyncResponse,
     { method: 'POST', signal: options.signal },
+  )
+}
+
+export function searchPlayers(options: {
+  query: string
+  limit?: number
+  signal?: AbortSignal
+}): Promise<PlayerSearchResponse> {
+  const params = new URLSearchParams({
+    q: options.query,
+    limit: String(options.limit ?? 8),
+  })
+  return requestJson(
+    `/api/players/search?${params.toString()}`,
+    isPlayerSearchResponse,
+    { signal: options.signal },
   )
 }

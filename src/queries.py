@@ -10,6 +10,16 @@ WIN_CONDITION_SQL = (
 MIN_INSIGHT_SAMPLE = 3
 VALID_MODES = {"all", "ranked", "unranked", "turbo"}
 
+HERO_SORT_ORDER_SQL = {
+    "win_rate": "qualified DESC, win_rate DESC, hs.wins DESC, hs.matches_played DESC, hs.hero_id ASC",
+    "matches": "hs.matches_played DESC, win_rate DESC, hs.wins DESC, hs.hero_id ASC",
+    "net_wins": "(hs.wins - (hs.matches_played - hs.wins)) DESC, win_rate DESC, hs.matches_played DESC, hs.hero_id ASC",
+    "kda": "hs.has_kda DESC, hs.avg_kda DESC NULLS LAST, hs.matches_played DESC, hs.hero_id ASC",
+    "kills": "hs.has_kda DESC, hs.avg_kills DESC NULLS LAST, hs.matches_played DESC, hs.hero_id ASC",
+    "low_deaths": "hs.has_kda DESC, hs.avg_deaths ASC NULLS LAST, hs.matches_played DESC, hs.hero_id ASC",
+    "recent": "hs.last_played_epoch DESC, hs.matches_played DESC, hs.hero_id ASC",
+}
+
 
 def _mode_filter_sql(mode: str, alias: str = "") -> str:
     if mode not in VALID_MODES:
@@ -289,8 +299,13 @@ def get_hero_performance(
     min_matches: int = 3,
     limit: int | None = None,
     mode: str = "all",
+    sort_by: str = "win_rate",
 ):
     pm_mode_sql = _mode_filter_sql(mode, alias="pm")
+    order_by_sql = HERO_SORT_ORDER_SQL.get(sort_by)
+    if order_by_sql is None:
+        raise ValueError(f"Unsupported hero sort metric: {sort_by}")
+
     time_filter = ""
     params: list = [account_id]
     if days is not None:
@@ -308,7 +323,19 @@ def get_hero_performance(
             SELECT
                 pm.hero_id,
                 COUNT(*) AS matches_played,
-                SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
+                SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins,
+                ROUND(AVG(pm.kills)::NUMERIC, 1) AS avg_kills,
+                ROUND(AVG(pm.deaths)::NUMERIC, 1) AS avg_deaths,
+                ROUND(AVG(pm.assists)::NUMERIC, 1) AS avg_assists,
+                ROUND(
+                    (
+                        (COALESCE(AVG(pm.kills), 0) + COALESCE(AVG(pm.assists), 0))
+                        / GREATEST(COALESCE(AVG(pm.deaths), 1), 1)
+                    )::NUMERIC,
+                    2
+                ) AS avg_kda,
+                BOOL_OR(pm.kills IS NOT NULL) AS has_kda,
+                MAX(pm.start_time) AS last_played_epoch
             FROM player_matches pm
             WHERE pm.account_id = %s
               {pm_mode_sql}
@@ -324,15 +351,16 @@ def get_hero_performance(
             hs.wins,
             hs.matches_played - hs.wins AS losses,
             ROUND((hs.wins::NUMERIC / NULLIF(hs.matches_played, 0)) * 100, 2) AS win_rate,
-            (hs.matches_played >= %s) AS qualified
+            (hs.matches_played >= %s) AS qualified,
+            hs.has_kda,
+            hs.avg_kills,
+            hs.avg_deaths,
+            hs.avg_assists,
+            hs.avg_kda,
+            hs.last_played_epoch
         FROM hero_stats hs
         LEFT JOIN heroes h ON h.hero_id = hs.hero_id
-        ORDER BY
-            qualified DESC,
-            win_rate DESC,
-            hs.wins DESC,
-            hs.matches_played DESC,
-            hs.hero_id ASC
+        ORDER BY {order_by_sql}
         {limit_clause}
     """
 
@@ -341,20 +369,35 @@ def get_hero_performance(
             cur.execute(query, tuple(params))
             rows = cur.fetchall()
 
-    return [
-        {
-            "hero_id": row[0],
-            "hero_name": row[1],
-            "hero_image": row[2],
-            "primary_attr": row[3],
-            "matches_played": row[4],
-            "wins": row[5],
-            "losses": row[6],
-            "win_rate": float(row[7]),
-            "qualified": bool(row[8]),
-        }
-        for row in rows
-    ]
+    results = []
+    for row in rows:
+        has_kda = bool(row[9])
+        last_played_at = (
+            datetime.fromtimestamp(int(row[14]), tz=timezone.utc)
+            if row[14] is not None
+            else None
+        )
+        results.append(
+            {
+                "hero_id": row[0],
+                "hero_name": row[1],
+                "hero_image": row[2],
+                "primary_attr": row[3],
+                "matches_played": row[4],
+                "wins": row[5],
+                "losses": row[6],
+                "net_wins": row[5] - row[6],
+                "win_rate": float(row[7]),
+                "qualified": bool(row[8]),
+                "avg_kills": float(row[10]) if has_kda and row[10] is not None else None,
+                "avg_deaths": float(row[11]) if has_kda and row[11] is not None else None,
+                "avg_assists": float(row[12]) if has_kda and row[12] is not None else None,
+                "avg_kda": float(row[13]) if has_kda and row[13] is not None else None,
+                "last_played_at": last_played_at,
+            }
+        )
+
+    return results
 
 
 def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
