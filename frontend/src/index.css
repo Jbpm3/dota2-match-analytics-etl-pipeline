@@ -1,28 +1,40 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Host+Grotesk:ital,wght@0,300..800;1,300..800&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Kanit:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&family=Rajdhani:wght@300;400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 :root {
-  font-family: 'Rajdhani', Arial, sans-serif;
-  color: #eeeae3;
-  background: #1A1412;
+  --color-background: #1A1412;
+  --color-card: #2A201C;
+  --color-card-raised: #362923;
+  --color-border: #46352D;
+  --color-text: #F3E9E2;
+  --color-muted: #B5A197;
+  --color-ember: #FF8A3D;
+  --color-ember-hover: #FFA366;
+  --color-ember-deep: #B8521F;
+  --color-gold: #F2C14E;
+  --color-win: #8FD16A;
+  --color-loss: #E5556E;
+  --color-strength: #E8694A;
+  --color-agility: #6FCB7C;
+  --color-intelligence: #5FB4E5;
+  --color-universal: #C793E0;
+  --color-chart-blue: #7FA6C9;
+  --color-chart-sand: #D9B98C;
+  --color-chart-rose: #E39AAE;
+  --color-chart-moss: #A3A86B;
+
+  color-scheme: dark;
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--color-text);
+  background-color: var(--color-background);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  --page: #3E1929E;
-  --surface: #3E1929E;
-  --surface-raised: #1e2021;
-  --border: #303234;
-  --text: #eeeae3;
-  --muted: #92928e;
-  --dim: #666967;
-  --gold: #c6a66b;
-  --red: #a74d43;
-  --green: #91ae8b;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -34,15 +46,9 @@ html {
 body {
   min-width: 320px;
   margin: 0;
-  background:
-    radial-gradient(ellipse at 82% 0%, rgba(145, 70, 57, 0.10), transparent 35rem),
-    var(--page);
-}
-
-body,
-button,
-input {
-  font-family: 'DM Sans', Arial, sans-serif;
+  background-color: var(--color-background);
+  color: var(--color-text);
+  line-height: 1.5;
 }
 
 button,
@@ -57,11 +63,23 @@ input {
 }
 
 ::selection {
-  color: #101112;
-  background: var(--gold);
+  color: var(--color-background);
+  background-color: var(--color-ember);
 }
 
 :focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 3px;
+  outline: 2px solid var(--color-ember);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

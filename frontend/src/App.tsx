@@ -1,11 +1,29 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import BestHeroCard from './components/BestHeroCard'
-import StatCard from './components/StatCard'
 import type { PlayerSummary } from './types/player'
-import PlayerSearch from './components/PlayerSearch'
+import Overview from './pages/Overview'
 import './App.css'
 
 const DEFAULT_ACCOUNT_ID = '909467283'
+
+function isPlayerSummary(value: unknown): value is PlayerSummary {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+
+  return (
+    'account_id' in value &&
+    typeof value.account_id === 'number' &&
+    'total_matches' in value &&
+    typeof value.total_matches === 'number' &&
+    'win_rate' in value &&
+    typeof value.win_rate === 'number' &&
+    'weekly_matches' in value &&
+    typeof value.weekly_matches === 'number' &&
+    'weekly_win_rate' in value &&
+    typeof value.weekly_win_rate === 'number' &&
+    'best_hero' in value
+  )
+}
 
 function App() {
   const [player, setPlayer] = useState<PlayerSummary | null>(null)
@@ -47,7 +65,11 @@ function App() {
           throw new Error(detail)
         }
 
-        const data: PlayerSummary = await response.json()
+        const data: unknown = await response.json()
+        if (!isPlayerSummary(data)) {
+          throw new Error('The API returned an unexpected player summary format.')
+        }
+
         setPlayer(data)
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
@@ -85,112 +107,14 @@ function App() {
   }
 
   return (
-    <main className="app-shell">
-
-      <section className="hero-section" id="overview">
-      <PlayerSearch
-        accountId={accountId}
-        loading={loading}
-        onAccountIdChange={setAccountId}
-        onSubmit={handleSearch}
-      />
-      </section>
-
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">PLAYER REPORT</p>
-          <h2>Performance overview</h2>
-        </div>
-        {player && (
-          <div className="account-pill">
-            <span>ACCOUNT</span>
-            <strong>{player.account_id}</strong>
-          </div>
-        )}
-      </div>
-
-      {error ? (
-        <section className="feedback-card error-card" role="alert">
-          <div className="feedback-icon">!</div>
-          <div>
-            <h3>Unable to load player data</h3>
-            <p>{error}</p>
-            <span>Check that the account ID is correct and the FastAPI server is running.</span>
-          </div>
-        </section>
-      ) : loading ? (
-        <section className="stats-grid" aria-label="Loading player statistics" aria-live="polite">
-          {['Recent matches', 'Win rate', 'Weekly matches', 'Weekly win rate'].map((label) => (
-            <div className="stat-card skeleton-card" key={label}>
-              <span className="skeleton-label">{label}</span>
-              <span className="skeleton-value" />
-              <span className="skeleton-line" />
-            </div>
-          ))}
-        </section>
-      ) : player ? (
-        <>
-          <section className="stats-grid" aria-label="Player statistics">
-            <StatCard
-              title="Recent matches"
-              value={player.total_matches}
-              description="Latest 20 matches"
-              icon="M"
-            />
-            <StatCard
-              title="Win rate"
-              value={`${player.win_rate.toFixed(2)}%`}
-              description="Across the recent match sample"
-              icon="W"
-              progress={player.win_rate}
-              accent="gold"
-            />
-            <StatCard
-              title="Weekly matches"
-              value={player.weekly_matches}
-              description="Matches in the last 7 days"
-              icon="7D"
-            />
-            <StatCard
-              title="Weekly win rate"
-              value={`${player.weekly_win_rate.toFixed(2)}%`}
-              description="Performance over the last 7 days"
-              icon="↗"
-              progress={player.weekly_win_rate}
-              accent="red"
-            />
-          </section>
-
-          <section className="lower-grid">
-            <BestHeroCard hero={player.best_hero} />
-
-            <aside className="context-card">
-              <p className="eyebrow">YOUR DATA</p>
-              <h3>A quick note on this report</h3>
-              <p>
-                Your overview combines your latest match sample with matches
-                recorded during the past seven days. The best hero section uses
-                your available weekly match data.
-              </p>
-              <div className="context-divider" />
-              <div className="context-row">
-                <span>Recent sample</span>
-                <strong>{player.total_matches} matches</strong>
-              </div>
-              <div className="context-row">
-                <span>Weekly sample</span>
-                <strong>{player.weekly_matches} matches</strong>
-              </div>
-            </aside>
-          </section>
-        </>
-      ) : null}
-
-      <footer className="dashboard-footer">
-        <span>DOTA ANALYTICS</span>
-        <span>PERSONAL MATCH INSIGHTS</span>
-      </footer>
-    </main>
+    <Overview
+      player={player}
+      accountId={accountId}
+      loading={loading}
+      error={error}
+      onAccountIdChange={setAccountId}
+      onSearch={handleSearch}
+    />
   )
 }
 

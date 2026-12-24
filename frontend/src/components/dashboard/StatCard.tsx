@@ -1,10 +1,11 @@
+type StatCardTone = 'neutral' | 'win' | 'loss' | 'gold'
+
 type StatCardProps = {
   title: string
   value: string | number
   description: string
-  icon: string
   progress?: number
-  accent?: 'gold' | 'red' | 'neutral'
+  tone?: StatCardTone
 }
 
 function StatCard({
@@ -12,7 +13,7 @@ function StatCard({
   value,
   description,
   progress,
-  accent = 'neutral',
+  tone = 'neutral',
 }: StatCardProps) {
   const hasProgress = typeof progress === 'number' && Number.isFinite(progress)
   const progressValue = hasProgress
@@ -20,11 +21,8 @@ function StatCard({
     : 0
 
   return (
-    <article className={`stat-card stat-card-${accent}`}>
-      <div className="stat-card-topline">
-        <span className="stat-label">{title}</span>
-      </div>
-
+    <article className={`stat-card stat-card-${tone}`}>
+      <p className="stat-label">{title}</p>
       <p className="stat-value">{value}</p>
       <p className="stat-description">{description}</p>
 
@@ -35,7 +33,7 @@ function StatCard({
           aria-label={title}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={progressValue}
+          aria-valuenow={Math.round(progressValue)}
         >
           <span style={{ width: `${progressValue}%` }} />
         </div>

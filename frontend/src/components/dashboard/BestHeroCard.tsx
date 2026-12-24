@@ -1,27 +1,33 @@
-import type { BestHero } from '../types/player'
+import { useState } from 'react'
+import type { BestHero } from '../../types/player'
 
 type BestHeroCardProps = {
   hero: BestHero | null
 }
 
 function BestHeroCard({ hero }: BestHeroCardProps) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const showImage = Boolean(hero?.hero_image && failedSrc !== hero.hero_image)
+  const winTone = hero && hero.win_rate >= 50 ? 'win' : 'loss'
+
   return (
-    <section className="best-hero-card">
-      <div className="best-hero-heading">
+    <section className="panel best-hero-card">
+      <div className="panel-heading">
         <div>
-          <p className="eyebrow">WEEKLY HIGHLIGHT</p>
+          <p className="eyebrow">Weekly highlight</p>
           <h2>Best hero this week</h2>
         </div>
       </div>
 
       {hero ? (
         <div className="best-hero-content">
-          {hero.hero_image ? (
+          {showImage && hero.hero_image ? (
             <img
               src={hero.hero_image}
               alt={`${hero.hero_name} portrait`}
               className="hero-portrait"
               loading="lazy"
+              onError={() => setFailedSrc(hero.hero_image)}
             />
           ) : (
             <div className="hero-portrait hero-image-fallback" aria-hidden="true">
@@ -30,16 +36,16 @@ function BestHeroCard({ hero }: BestHeroCardProps) {
           )}
 
           <div className="best-hero-info">
-            <span className="hero-kicker">TOP PERFORMER</span>
+            <span className="hero-kicker">Highest weekly win rate</span>
             <h3>{hero.hero_name}</h3>
-            <div className="hero-win-rate">
+            <div className={`hero-win-rate hero-win-rate-${winTone}`}>
               <strong>{hero.win_rate.toFixed(2)}%</strong>
-              <span>WIN RATE</span>
+              <span>Win rate</span>
             </div>
             <div className="hero-record">
-              <span>{hero.wins}W</span>
-              <span>{hero.matches_played - hero.wins}L</span>
-              <span>{hero.matches_played} MATCHES</span>
+              <span className="record-win">{hero.wins}W</span>
+              <span className="record-loss">{hero.matches_played - hero.wins}L</span>
+              <span>{hero.matches_played} games</span>
             </div>
           </div>
         </div>
@@ -48,7 +54,7 @@ function BestHeroCard({ hero }: BestHeroCardProps) {
           <span className="empty-hero-icon" aria-hidden="true">?</span>
           <div>
             <h3>No weekly standout yet</h3>
-            <p>There isn't enough qualifying hero data in this week's matches.</p>
+            <p>Play at least 3 matches on one hero in the last 7 days to qualify.</p>
           </div>
         </div>
       )}

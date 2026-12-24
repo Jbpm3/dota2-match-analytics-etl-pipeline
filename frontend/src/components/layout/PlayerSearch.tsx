@@ -14,8 +14,10 @@ function PlayerSearch({
   onSubmit,
 }: PlayerSearchProps) {
   return (
-    <form className="player-search" onSubmit={onSubmit}>
-      <label htmlFor="account-id">DOTA 2 ACCOUNT ID</label>
+    <form className="player-search" onSubmit={onSubmit} role="search">
+      <label htmlFor="account-id" className="sr-only">
+        Dota 2 Account ID
+      </label>
 
       <div className="search-control">
         <input
@@ -25,17 +27,14 @@ function PlayerSearch({
           pattern="[0-9]+"
           value={accountId}
           onChange={(event) => onAccountIdChange(event.target.value)}
-          placeholder="Enter account ID"
-          aria-describedby="search-hint"
+          placeholder="Search account ID"
           required
         />
 
         <button type="submit" disabled={loading}>
-          {loading ? 'Loading…' : 'Analyze'}
-          <span aria-hidden="true">↗</span>
+          {loading ? 'Loading...' : 'Analyze'}
         </button>
       </div>
-
     </form>
   )
 }
