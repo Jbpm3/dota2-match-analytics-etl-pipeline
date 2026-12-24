@@ -226,3 +226,5 @@ __marimo__/
 __pycache__/
 .env
 .unslop-anything/
+AGENTS.md
+SKILLS.md
