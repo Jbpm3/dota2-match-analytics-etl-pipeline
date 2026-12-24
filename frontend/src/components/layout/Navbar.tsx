@@ -4,15 +4,27 @@ function Navbar() {
       <a href="#overview" className="navbar-link active" aria-current="page">
         Overview
       </a>
-      <a href="#heroes" className="navbar-link">
+      <span
+        className="navbar-link navbar-link-disabled"
+        aria-disabled="true"
+        title="Planned for Phase 4"
+      >
         Heroes
-      </a>
-      <a href="#matches" className="navbar-link">
+      </span>
+      <span
+        className="navbar-link navbar-link-disabled"
+        aria-disabled="true"
+        title="Planned for Phase 4"
+      >
         Matches
-      </a>
-      <a href="#insights" className="navbar-link">
+      </span>
+      <span
+        className="navbar-link navbar-link-disabled"
+        aria-disabled="true"
+        title="Planned for Phase 4"
+      >
         Insights
-      </a>
+      </span>
     </nav>
   )
 }

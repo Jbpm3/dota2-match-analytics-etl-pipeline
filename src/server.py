@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime
 import logging
 from typing import Literal
 
@@ -8,19 +8,21 @@ import psycopg
 from pydantic import BaseModel
 import requests
 
-from api import fetch_all_matches
+from api import fetch_all_matches, fetch_player_profile
 from database import ensure_schema
 from heroes import sync_heroes_if_stale
-from load import load_matches
+from load import load_matches, upsert_player_profile
 from queries import (
     get_hero_performance,
     get_player_insights,
     get_player_summary,
     get_sync_status,
     get_weekly_trends,
+    has_player_profile,
 )
 
 logger = logging.getLogger(__name__)
+QueueMode = Literal["all", "ranked", "unranked", "turbo"]
 
 
 @asynccontextmanager
@@ -35,6 +37,15 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Dota Analytics API", lifespan=lifespan)
 
 
+class PlayerProfileResponse(BaseModel):
+    persona_name: str | None
+    avatar_url: str | None
+    profile_url: str | None
+    rank_tier: int | None
+    leaderboard_rank: int | None
+    estimated_mmr: int | None
+
+
 class BestHeroResponse(BaseModel):
     hero_id: int
     hero_name: str
@@ -46,13 +57,17 @@ class BestHeroResponse(BaseModel):
 
 class PlayerSummaryResponse(BaseModel):
     account_id: int
+    mode: QueueMode
     total_matches: int
+    recent_wins: int
     win_rate: float
     avg_duration_seconds: int | None
     weekly_matches: int
     weekly_win_rate: float
     stored_matches: int
+    last_match_played_at: datetime | None
     last_synced_at: datetime | None
+    profile: PlayerProfileResponse | None
     best_hero: BestHeroResponse | None
 
 
@@ -66,7 +81,9 @@ class TrendPointResponse(BaseModel):
 
 class TrendsResponse(BaseModel):
     account_id: int
+    mode: QueueMode
     days: int
+    granularity: Literal["day", "week"]
     points: list[TrendPointResponse]
 
 
@@ -84,9 +101,18 @@ class HeroStatResponse(BaseModel):
 
 class HeroesResponse(BaseModel):
     account_id: int
+    mode: QueueMode
     window_days: int | None
     min_matches: int
     heroes: list[HeroStatResponse]
+
+
+class PaceBucketResponse(BaseModel):
+    label: str
+    matches_played: int
+    wins: int
+    losses: int
+    win_rate: float
 
 
 class InsightItemResponse(BaseModel):
@@ -96,10 +122,12 @@ class InsightItemResponse(BaseModel):
     sample_size: int
     win_rate: float
     tone: Literal["win", "loss", "neutral"]
+    buckets: list[PaceBucketResponse] | None = None
 
 
 class InsightsResponse(BaseModel):
     account_id: int
+    mode: QueueMode
     days: int
     insights: list[InsightItemResponse]
 
@@ -151,12 +179,21 @@ def _raise_upstream_error(exc: Exception) -> None:
     raise exc
 
 
+def _refresh_profile_best_effort(account_id: int) -> None:
+    try:
+        profile = fetch_player_profile(account_id)
+        upsert_player_profile(account_id, profile)
+    except Exception as exc:
+        logger.warning("Player profile refresh skipped for %s: %s", account_id, exc)
+
+
 def _sync_account(account_id: int, days: int = 90) -> dict:
     try:
         ensure_schema()
         sync_heroes_if_stale()
         matches = fetch_all_matches(account_id, days=days)
         result = load_matches(account_id, matches, window_days=days)
+        _refresh_profile_best_effort(account_id)
         return {"account_id": account_id, **result}
     except Exception as exc:
         _raise_upstream_error(exc)
@@ -176,6 +213,8 @@ def _ensure_player_synced(account_id: int) -> None:
             sync_heroes_if_stale()
         except Exception as exc:
             logger.warning("Hero metadata refresh skipped: %s", exc)
+        if not has_player_profile(account_id):
+            _refresh_profile_best_effort(account_id)
 
 
 @app.get("/health")
@@ -192,10 +231,13 @@ def sync_player(
 
 
 @app.get("/api/players/{account_id}/summary", response_model=PlayerSummaryResponse)
-def player_summary(account_id: int):
+def player_summary(
+    account_id: int,
+    mode: QueueMode = Query(default="all"),
+):
     _ensure_player_synced(account_id)
     try:
-        return get_player_summary(account_id)
+        return get_player_summary(account_id, mode=mode)
     except Exception as exc:
         _raise_upstream_error(exc)
 
@@ -203,12 +245,38 @@ def player_summary(account_id: int):
 @app.get("/api/players/{account_id}/trends", response_model=TrendsResponse)
 def player_trends(
     account_id: int,
-    days: int = Query(default=90, ge=7, le=365),
+    days: int = Query(default=90, ge=1, le=365),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    mode: QueueMode = Query(default="all"),
 ):
+    if (start_date is None) != (end_date is None):
+        raise HTTPException(
+            status_code=422,
+            detail="Both start_date and end_date are required for a custom date range.",
+        )
+    if start_date is not None and end_date is not None and start_date > end_date:
+        raise HTTPException(
+            status_code=422,
+            detail="start_date must be on or before end_date.",
+        )
+
     _ensure_player_synced(account_id)
     try:
-        points = get_weekly_trends(account_id, days=days)
-        return {"account_id": account_id, "days": days, "points": points}
+        granularity, points = get_weekly_trends(
+            account_id,
+            days=days,
+            start_date=start_date,
+            end_date=end_date,
+            mode=mode,
+        )
+        return {
+            "account_id": account_id,
+            "mode": mode,
+            "days": days,
+            "granularity": granularity,
+            "points": points,
+        }
     except Exception as exc:
         _raise_upstream_error(exc)
 
@@ -219,6 +287,7 @@ def player_heroes(
     days: int | None = Query(default=7, ge=1, le=365),
     min_matches: int = Query(default=3, ge=1, le=50),
     limit: int | None = Query(default=None, ge=1, le=200),
+    mode: QueueMode = Query(default="all"),
 ):
     _ensure_player_synced(account_id)
     try:
@@ -227,9 +296,11 @@ def player_heroes(
             days=days,
             min_matches=min_matches,
             limit=limit,
+            mode=mode,
         )
         return {
             "account_id": account_id,
+            "mode": mode,
             "window_days": days,
             "min_matches": min_matches,
             "heroes": heroes,
@@ -242,10 +313,16 @@ def player_heroes(
 def player_insights(
     account_id: int,
     days: int = Query(default=90, ge=7, le=365),
+    mode: QueueMode = Query(default="all"),
 ):
     _ensure_player_synced(account_id)
     try:
-        insights = get_player_insights(account_id, days=days)
-        return {"account_id": account_id, "days": days, "insights": insights}
+        insights = get_player_insights(account_id, days=days, mode=mode)
+        return {
+            "account_id": account_id,
+            "mode": mode,
+            "days": days,
+            "insights": insights,
+        }
     except Exception as exc:
         _raise_upstream_error(exc)

@@ -1,42 +1,88 @@
 import type { FormEvent } from 'react'
 import Navbar from '../components/layout/Navbar'
 import PlayerSearch from '../components/layout/PlayerSearch'
-import StatCard from '../components/dashboard/StatCard'
-import BestHeroCard from '../components/dashboard/BestHeroCard'
-import type { PlayerSummary } from '../types/player'
+import SavedAccountsBar from '../components/dashboard/SavedAccountsBar'
+import PlayerHeader from '../components/dashboard/PlayerHeader'
+import WinRateChart from '../components/dashboard/WinRateChart'
+import TopHeroes from '../components/dashboard/TopHeroes'
+import InsightsPanel from '../components/dashboard/InsightsPanel'
+import type {
+  HeroStat,
+  InsightItem,
+  PlayerSummary,
+  QueueMode,
+  SavedAccount,
+  TrendFilter,
+  TrendPoint,
+} from '../types/player'
+
+const QUEUE_MODES: readonly { value: QueueMode; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'ranked', label: 'Ranked' },
+  { value: 'unranked', label: 'Unranked' },
+  { value: 'turbo', label: 'Turbo' },
+]
 
 interface OverviewProps {
   player: PlayerSummary | null
+  trends: TrendPoint[]
+  trendGranularity: 'day' | 'week'
+  trendFilter: TrendFilter
+  trendsLoading: boolean
+  trendsError: string | null
+  heroes: HeroStat[]
+  insights: InsightItem[]
   accountId: string
+  activeAccountId: string
+  savedAccounts: SavedAccount[]
+  removedAccount: SavedAccount | null
+  mode: QueueMode
   loading: boolean
+  syncing: boolean
   error: string | null
+  syncNotice: string | null
   onAccountIdChange: (value: string) => void
   onSearch: (event: FormEvent<HTMLFormElement>) => void
-}
-
-function getWinRateTone(matches: number, winRate: number) {
-  if (matches === 0 || !Number.isFinite(winRate)) {
-    return 'neutral' as const
-  }
-
-  return winRate >= 50 ? ('win' as const) : ('loss' as const)
-}
-
-function formatWinRate(matches: number, winRate: number) {
-  if (matches === 0 || !Number.isFinite(winRate)) {
-    return 'No data'
-  }
-
-  return `${winRate.toFixed(2)}%`
+  onSelectSavedAccount: (accountId: string) => void
+  onTogglePinAccount: (accountId: string) => void
+  onRemoveSavedAccount: (accountId: string) => void
+  onUndoRemoveAccount: () => void
+  onModeChange: (mode: QueueMode) => void
+  onTrendFilterChange: (filter: TrendFilter) => void
+  onRetryOverview: () => void
+  onRetryTrends: () => void
+  onSync: () => void
 }
 
 function Overview({
   player,
+  trends,
+  trendGranularity,
+  trendFilter,
+  trendsLoading,
+  trendsError,
+  heroes,
+  insights,
   accountId,
+  activeAccountId,
+  savedAccounts,
+  removedAccount,
+  mode,
   loading,
+  syncing,
   error,
+  syncNotice,
   onAccountIdChange,
   onSearch,
+  onSelectSavedAccount,
+  onTogglePinAccount,
+  onRemoveSavedAccount,
+  onUndoRemoveAccount,
+  onModeChange,
+  onTrendFilterChange,
+  onRetryOverview,
+  onRetryTrends,
+  onSync,
 }: OverviewProps) {
   return (
     <main className="app-shell" id="overview">
@@ -50,116 +96,113 @@ function Overview({
         />
       </header>
 
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">Player report</p>
-          <h1>Performance overview</h1>
-        </div>
-
-        {player && (
-          <div className="account-pill">
-            <span>Account ID</span>
-            <strong>{player.account_id}</strong>
-          </div>
-        )}
-      </div>
-
       {error ? (
-        <section className="panel feedback-card error-card" role="alert">
-          <div className="feedback-icon" aria-hidden="true">!</div>
-          <div>
+        <section className="surface-flat feedback-card error-card" role="alert">
+          <div className="feedback-body">
             <h2>Unable to load player data</h2>
             <p>{error}</p>
             <span>
-              Check that the account ID is correct and the FastAPI server is running.
+              Check that the account ID is public on OpenDota, PostgreSQL is
+              running, and the FastAPI server is reachable.
             </span>
           </div>
+          <button
+            type="button"
+            className="retry-btn"
+            onClick={onRetryOverview}
+          >
+            Retry
+          </button>
         </section>
       ) : loading ? (
-        <section
-          className="stats-grid"
-          aria-label="Loading player statistics"
-          aria-live="polite"
-        >
-          {[
-            'Recent matches',
-            'Win rate',
-            'Weekly matches',
-            'Weekly win rate',
-          ].map((label) => (
-            <div className="stat-card skeleton-card" key={label}>
-              <span className="skeleton-label" />
+        <div className="overview-stack" aria-live="polite">
+          <div className="player-banner-skeleton" aria-hidden="true">
+            <span className="skeleton-avatar" />
+            <div className="skeleton-banner-lines">
               <span className="skeleton-value" />
               <span className="skeleton-line" />
             </div>
-          ))}
-        </section>
+          </div>
+          <div className="chart-skeleton" aria-hidden="true" />
+        </div>
       ) : player ? (
-        <>
-          <section className="stats-grid" aria-label="Player statistics">
-            <StatCard
-              title="Recent matches"
-              value={player.total_matches}
-              description="Latest 20 match sample"
+        <div className="overview-stack">
+          <PlayerHeader player={player} syncing={syncing} onSync={onSync} />
+
+          <div className="sub-bar">
+            <div
+              className="mode-tabs"
+              role="group"
+              aria-label="Direct game mode filter"
+            >
+              {QUEUE_MODES.map((item) => {
+                const isActive = mode === item.value
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    className={`mode-tab${isActive ? ' active' : ''}`}
+                    aria-pressed={isActive}
+                    onClick={() => onModeChange(item.value)}
+                  >
+                    {item.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <SavedAccountsBar
+              accounts={savedAccounts}
+              activeAccountId={activeAccountId}
+              onSelect={onSelectSavedAccount}
+              onTogglePin={onTogglePinAccount}
+              onRemove={onRemoveSavedAccount}
             />
+          </div>
 
-            <StatCard
-              title="Win rate, last 20"
-              value={formatWinRate(player.total_matches, player.win_rate)}
-              description={
-                player.total_matches > 0
-                  ? `Across ${player.total_matches} recent matches`
-                  : 'No recent matches recorded'
-              }
-              progress={player.total_matches > 0 ? player.win_rate : undefined}
-              tone={getWinRateTone(player.total_matches, player.win_rate)}
+          {removedAccount && (
+            <div className="undo-bar" role="status" aria-live="polite">
+              <span>
+                Removed <strong>{removedAccount.label}</strong> from saved
+                accounts.
+              </span>
+              <button
+                type="button"
+                className="undo-btn"
+                onClick={onUndoRemoveAccount}
+              >
+                Undo
+              </button>
+            </div>
+          )}
+
+          {syncNotice && (
+            <div className="sync-notice" role="status" aria-live="polite">
+              {syncNotice}
+            </div>
+          )}
+
+          <WinRateChart
+            points={trends}
+            granularity={trendGranularity}
+            filter={trendFilter}
+            loading={trendsLoading}
+            error={trendsError}
+            onFilterChange={onTrendFilterChange}
+            onRetry={onRetryTrends}
+          />
+
+          <div className="dotabuff-grid">
+            <TopHeroes
+              heroes={heroes}
+              weeklyMatches={player.weekly_matches}
+              weeklyWinRate={player.weekly_win_rate}
+              bestHeroName={player.best_hero?.hero_name ?? null}
+              loading={false}
             />
-
-            <StatCard
-              title="Matches, 7 days"
-              value={player.weekly_matches}
-              description="Recorded in the last 7 days"
-            />
-
-            <StatCard
-              title="Weekly win rate"
-              value={formatWinRate(player.weekly_matches, player.weekly_win_rate)}
-              description={
-                player.weekly_matches > 0
-                  ? `Across ${player.weekly_matches} matches this week`
-                  : 'No matches in the last 7 days'
-              }
-              progress={player.weekly_matches > 0 ? player.weekly_win_rate : undefined}
-              tone={getWinRateTone(player.weekly_matches, player.weekly_win_rate)}
-            />
-          </section>
-
-          <section className="lower-grid">
-            <BestHeroCard hero={player.best_hero} />
-
-            <aside className="panel context-card">
-              <p className="eyebrow">Sample windows</p>
-              <h2>Report scope</h2>
-
-              <p>
-                Summary metrics combine the latest 20 matches with activity from
-                the past 7 days.
-              </p>
-
-              <div className="context-divider" />
-
-              <div className="context-row">
-                <span>Recent sample</span>
-                <strong>{player.total_matches} matches</strong>
-              </div>
-
-              <div className="context-row">
-                <span>7-day window</span>
-                <strong>{player.weekly_matches} matches</strong>
-              </div>
-            </aside>
-          </section>
-        </>
+            <InsightsPanel insights={insights} loading={false} />
+          </div>
+        </div>
       ) : null}
 
       <footer className="dashboard-footer" />

@@ -1,10 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
 :root {
   --color-background: #1A1412;
-  --color-card: #2A201C;
-  --color-card-raised: #362923;
-  --color-border: #46352D;
+  --color-card: #241C18;
+  --color-card-alt: #1F1815;
+  --color-card-raised: #332620;
+  --color-border: #3A2C25;
+  --color-border-strong: #4A3830;
   --color-text: #F3E9E2;
   --color-muted: #B5A197;
   --color-ember: #FF8A3D;
@@ -17,13 +17,16 @@
   --color-agility: #6FCB7C;
   --color-intelligence: #5FB4E5;
   --color-universal: #C793E0;
-  --color-chart-blue: #7FA6C9;
-  --color-chart-sand: #D9B98C;
-  --color-chart-rose: #E39AAE;
-  --color-chart-moss: #A3A86B;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  --font-display: 'Chakra Petch', ui-sans-serif, system-ui, sans-serif;
+  --font-ui: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   color-scheme: dark;
-  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-ui);
   color: var(--color-text);
   background-color: var(--color-background);
   font-synthesis: none;

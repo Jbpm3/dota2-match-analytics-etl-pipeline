@@ -1,3 +1,5 @@
+from datetime import date, datetime, time, timedelta, timezone
+
 from database import get_connection
 
 WIN_CONDITION_SQL = (
@@ -6,6 +8,21 @@ WIN_CONDITION_SQL = (
 )
 
 MIN_INSIGHT_SAMPLE = 3
+VALID_MODES = {"all", "ranked", "unranked", "turbo"}
+
+
+def _mode_filter_sql(mode: str, alias: str = "") -> str:
+    if mode not in VALID_MODES:
+        raise ValueError(f"Unsupported mode filter: {mode}")
+
+    prefix = f"{alias}." if alias else ""
+    if mode == "ranked":
+        return f"AND {prefix}lobby_type = 7"
+    if mode == "turbo":
+        return f"AND {prefix}game_mode = 23"
+    if mode == "unranked":
+        return f"AND {prefix}lobby_type = 0 AND COALESCE({prefix}game_mode, 0) <> 23"
+    return ""
 
 
 def get_sync_status(account_id: int):
@@ -31,18 +48,33 @@ def get_sync_status(account_id: int):
     }
 
 
-def get_player_summary(account_id: int):
+def has_player_profile(account_id: int) -> bool:
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM player_profiles WHERE account_id = %s",
+                (account_id,),
+            )
+            return cur.fetchone() is not None
+
+
+def get_player_summary(account_id: int, mode: str = "all"):
+    mode_sql = _mode_filter_sql(mode)
+    pm_mode_sql = _mode_filter_sql(mode, alias="pm")
+
     summary_query = f"""
         WITH recent_20 AS (
             SELECT player_slot, radiant_win, duration
             FROM player_matches
             WHERE account_id = %s
+              {mode_sql}
             ORDER BY start_time DESC, match_id DESC
             LIMIT 20
         ),
         recent_agg AS (
             SELECT
                 COUNT(*) AS total_matches,
+                COALESCE(SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END), 0) AS recent_wins,
                 COALESCE(
                     ROUND(
                         (
@@ -71,25 +103,38 @@ def get_player_summary(account_id: int):
                 ) AS weekly_win_rate
             FROM player_matches
             WHERE account_id = %s
+              {mode_sql}
               AND start_time >= EXTRACT(EPOCH FROM NOW() - INTERVAL '7 days')
         ),
         stored_agg AS (
-            SELECT COUNT(*) AS stored_matches
+            SELECT
+                COUNT(*) AS stored_matches,
+                MAX(start_time + COALESCE(duration, 0)) AS last_match_epoch
             FROM player_matches
             WHERE account_id = %s
+              {mode_sql}
         )
         SELECT
             recent_agg.total_matches,
+            recent_agg.recent_wins,
             recent_agg.win_rate,
             recent_agg.avg_duration_seconds,
             weekly_agg.weekly_matches,
             weekly_agg.weekly_win_rate,
             stored_agg.stored_matches,
-            ps.last_synced_at
+            stored_agg.last_match_epoch,
+            ps.last_synced_at,
+            pp.persona_name,
+            pp.avatar_url,
+            pp.profile_url,
+            pp.rank_tier,
+            pp.leaderboard_rank,
+            pp.estimated_mmr
         FROM recent_agg
         CROSS JOIN weekly_agg
         CROSS JOIN stored_agg
         LEFT JOIN player_syncs ps ON ps.account_id = %s
+        LEFT JOIN player_profiles pp ON pp.account_id = %s
     """
 
     best_hero_query = f"""
@@ -100,6 +145,7 @@ def get_player_summary(account_id: int):
                 SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
             FROM player_matches pm
             WHERE pm.account_id = %s
+              {pm_mode_sql}
               AND pm.start_time >= EXTRACT(EPOCH FROM NOW() - INTERVAL '7 days')
             GROUP BY pm.hero_id
             HAVING COUNT(*) >= 3
@@ -121,7 +167,7 @@ def get_player_summary(account_id: int):
         with conn.cursor() as cur:
             cur.execute(
                 summary_query,
-                (account_id, account_id, account_id, account_id),
+                (account_id, account_id, account_id, account_id, account_id),
             )
             row = cur.fetchone()
 
@@ -139,47 +185,92 @@ def get_player_summary(account_id: int):
             "win_rate": float(hero_row[5]),
         }
 
+    last_match_played_at = None
+    if row[7] is not None:
+        last_match_played_at = datetime.fromtimestamp(int(row[7]), tz=timezone.utc)
+
+    profile = None
+    if any(value is not None for value in row[9:15]):
+        profile = {
+            "persona_name": row[9],
+            "avatar_url": row[10],
+            "profile_url": row[11],
+            "rank_tier": row[12],
+            "leaderboard_rank": row[13],
+            "estimated_mmr": row[14],
+        }
+
     return {
         "account_id": account_id,
+        "mode": mode,
         "total_matches": row[0],
-        "win_rate": float(row[1]),
-        "avg_duration_seconds": row[2],
-        "weekly_matches": row[3],
-        "weekly_win_rate": float(row[4]),
-        "stored_matches": row[5],
-        "last_synced_at": row[6],
+        "recent_wins": row[1],
+        "win_rate": float(row[2]),
+        "avg_duration_seconds": row[3],
+        "weekly_matches": row[4],
+        "weekly_win_rate": float(row[5]),
+        "stored_matches": row[6],
+        "last_match_played_at": last_match_played_at,
+        "last_synced_at": row[8],
+        "profile": profile,
         "best_hero": best_hero,
     }
 
 
-def get_weekly_trends(account_id: int, days: int = 90):
+def get_weekly_trends(
+    account_id: int,
+    days: int = 90,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    mode: str = "all",
+):
+    mode_sql = _mode_filter_sql(mode)
+
+    if start_date is not None and end_date is not None:
+        start_ts = int(datetime.combine(start_date, time.min, tzinfo=timezone.utc).timestamp())
+        end_exclusive = datetime.combine(
+            end_date + timedelta(days=1),
+            time.min,
+            tzinfo=timezone.utc,
+        )
+        end_ts = int(end_exclusive.timestamp())
+        span_days = (end_date - start_date).days + 1
+        granularity = "day" if span_days <= 14 else "week"
+        date_filter = "AND start_time >= %s AND start_time < %s"
+        params: tuple = (account_id, start_ts, end_ts)
+    else:
+        granularity = "day" if days <= 14 else "week"
+        date_filter = "AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))"
+        params = (account_id, days)
+
     query = f"""
-        WITH weekly_stats AS (
+        WITH bucketed_stats AS (
             SELECT
-                DATE_TRUNC('week', TO_TIMESTAMP(start_time))::DATE AS week_start,
+                DATE_TRUNC('{granularity}', TO_TIMESTAMP(start_time))::DATE AS bucket_start,
                 COUNT(*) AS matches_played,
                 SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
             FROM player_matches
             WHERE account_id = %s
-              AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))
-            GROUP BY week_start
+              {mode_sql}
+              {date_filter}
+            GROUP BY bucket_start
         )
         SELECT
-            week_start,
+            bucket_start,
             matches_played,
             wins,
             matches_played - wins AS losses,
             ROUND((wins::NUMERIC / NULLIF(matches_played, 0)) * 100, 2) AS win_rate
-        FROM weekly_stats
-        ORDER BY week_start ASC
+        FROM bucketed_stats
+        ORDER BY bucket_start ASC
     """
 
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(query, (account_id, days))
+            cur.execute(query, params)
             rows = cur.fetchall()
 
-    return [
+    points = [
         {
             "week_start": row[0].isoformat(),
             "matches_played": row[1],
@@ -189,6 +280,7 @@ def get_weekly_trends(account_id: int, days: int = 90):
         }
         for row in rows
     ]
+    return granularity, points
 
 
 def get_hero_performance(
@@ -196,7 +288,9 @@ def get_hero_performance(
     days: int | None = 7,
     min_matches: int = 3,
     limit: int | None = None,
+    mode: str = "all",
 ):
+    pm_mode_sql = _mode_filter_sql(mode, alias="pm")
     time_filter = ""
     params: list = [account_id]
     if days is not None:
@@ -217,6 +311,7 @@ def get_hero_performance(
                 SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
             FROM player_matches pm
             WHERE pm.account_id = %s
+              {pm_mode_sql}
               {time_filter}
             GROUP BY pm.hero_id
         )
@@ -262,7 +357,67 @@ def get_hero_performance(
     ]
 
 
-def get_player_insights(account_id: int, days: int = 90):
+def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
+    mode_sql = _mode_filter_sql(mode)
+    pm_mode_sql = _mode_filter_sql(mode, alias="pm")
+
+    time_of_day_query = f"""
+        SELECT
+            CASE
+                WHEN EXTRACT(HOUR FROM TO_TIMESTAMP(start_time)) >= 23
+                  OR EXTRACT(HOUR FROM TO_TIMESTAMP(start_time)) < 5
+                THEN 'late_night'
+                ELSE 'day_evening'
+            END AS period,
+            COUNT(*) AS matches_played,
+            SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
+        FROM player_matches
+        WHERE account_id = %s
+          {mode_sql}
+          AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))
+        GROUP BY period
+    """
+
+    pace_query = f"""
+        SELECT
+            CASE
+                WHEN duration < 1800 THEN 'fast'
+                WHEN duration < 2700 THEN 'mid'
+                ELSE 'late'
+            END AS pace_bucket,
+            COUNT(*) AS matches_played,
+            SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
+        FROM player_matches
+        WHERE account_id = %s
+          {mode_sql}
+          AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))
+          AND duration IS NOT NULL
+        GROUP BY pace_bucket
+    """
+
+    hero_pool_query = f"""
+        WITH hero_agg AS (
+            SELECT
+                pm.hero_id,
+                COALESCE(h.localized_name, 'Hero #' || pm.hero_id::TEXT) AS hero_name,
+                COUNT(*) AS matches_played,
+                SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
+            FROM player_matches pm
+            LEFT JOIN heroes h ON h.hero_id = pm.hero_id
+            WHERE pm.account_id = %s
+              {pm_mode_sql}
+              AND pm.start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))
+            GROUP BY pm.hero_id, h.localized_name
+        )
+        SELECT
+            hero_name,
+            matches_played,
+            wins,
+            ROUND((wins::NUMERIC / NULLIF(matches_played, 0)) * 100, 1) AS win_rate
+        FROM hero_agg
+        ORDER BY matches_played DESC, win_rate ASC
+    """
+
     side_query = f"""
         SELECT
             CASE WHEN player_slot < 128 THEN 'radiant' ELSE 'dire' END AS side,
@@ -270,19 +425,9 @@ def get_player_insights(account_id: int, days: int = 90):
             SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
         FROM player_matches
         WHERE account_id = %s
+          {mode_sql}
           AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))
         GROUP BY side
-    """
-
-    long_games_query = f"""
-        SELECT
-            COUNT(*) AS matches_played,
-            COALESCE(SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END), 0) AS wins
-        FROM player_matches
-        WHERE account_id = %s
-          AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))
-          AND duration IS NOT NULL
-          AND duration >= 2700
     """
 
     streak_query = f"""
@@ -293,6 +438,7 @@ def get_player_insights(account_id: int, days: int = 90):
                 {WIN_CONDITION_SQL} AS is_win
             FROM player_matches
             WHERE account_id = %s
+              {mode_sql}
               AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))
         ),
         with_prev AS (
@@ -311,17 +457,122 @@ def get_player_insights(account_id: int, days: int = 90):
 
     with get_connection() as conn:
         with conn.cursor() as cur:
+            cur.execute(time_of_day_query, (account_id, days))
+            tod_rows = {row[0]: (row[1], row[2]) for row in cur.fetchall()}
+
+            cur.execute(pace_query, (account_id, days))
+            pace_rows = {row[0]: (row[1], row[2]) for row in cur.fetchall()}
+
+            cur.execute(hero_pool_query, (account_id, days))
+            hero_rows = cur.fetchall()
+
             cur.execute(side_query, (account_id, days))
             side_rows = {row[0]: (row[1], row[2]) for row in cur.fetchall()}
-
-            cur.execute(long_games_query, (account_id, days))
-            long_count, long_wins = cur.fetchone()
 
             cur.execute(streak_query, (account_id, days))
             streak_count, streak_wins = cur.fetchone()
 
     insights = []
 
+    # 1. Time-of-Day split
+    day_eve = tod_rows.get("day_evening")
+    late_night = tod_rows.get("late_night")
+    if (
+        day_eve
+        and late_night
+        and day_eve[0] >= MIN_INSIGHT_SAMPLE
+        and late_night[0] >= MIN_INSIGHT_SAMPLE
+    ):
+        day_rate = round((day_eve[1] / day_eve[0]) * 100, 1)
+        night_rate = round((late_night[1] / late_night[0]) * 100, 1)
+        insights.append(
+            {
+                "key": "time_of_day",
+                "title": "Time-of-Day",
+                "text": (
+                    f"Day & Evening: {day_rate:.1f}% ({day_eve[0]}g) vs "
+                    f"Late Night 11 PM-5 AM UTC: {night_rate:.1f}% ({late_night[0]}g)."
+                ),
+                "sample_size": day_eve[0] + late_night[0],
+                "win_rate": night_rate,
+                "tone": "win" if night_rate >= 50 else "loss",
+                "buckets": None,
+            }
+        )
+
+    # 2. Game Pace Splits (<30m / 30-45m / 45m+)
+    pace_defs = [
+        ("fast", "<30m Fast"),
+        ("mid", "30-45m Mid"),
+        ("late", "45m+ Late"),
+    ]
+    pace_buckets = []
+    pace_total = 0
+    for key, label in pace_defs:
+        count, wins = pace_rows.get(key, (0, 0))
+        if count > 0:
+            pace_total += count
+            pace_buckets.append(
+                {
+                    "label": label,
+                    "matches_played": count,
+                    "wins": wins,
+                    "losses": count - wins,
+                    "win_rate": round((wins / count) * 100, 1),
+                }
+            )
+    if pace_total >= MIN_INSIGHT_SAMPLE and len(pace_buckets) >= 2:
+        best_bucket = max(pace_buckets, key=lambda b: b["win_rate"])
+        insights.append(
+            {
+                "key": "game_pace",
+                "title": "Game Pace Splits",
+                "text": (
+                    f"Strongest in {best_bucket['label']} matches at "
+                    f"{best_bucket['win_rate']:.1f}% ({best_bucket['wins']}W-{best_bucket['losses']}L)."
+                ),
+                "sample_size": pace_total,
+                "win_rate": best_bucket["win_rate"],
+                "tone": "win" if best_bucket["win_rate"] >= 50 else "loss",
+                "buckets": pace_buckets,
+            }
+        )
+
+    # 3. Hero Pool Trap (>=5 matches and <45% win rate)
+    trap_candidates = [
+        row for row in hero_rows if row[1] >= 5 and float(row[3]) < 45.0
+    ]
+    climber_candidates = sorted(
+        [row for row in hero_rows if row[1] >= 3],
+        key=lambda r: (-float(r[3]), -r[2], -r[1]),
+    )
+    if trap_candidates:
+        trap = trap_candidates[0]
+        trap_name, trap_games, trap_wins, trap_wr = trap[0], trap[1], trap[2], float(trap[3])
+        trap_text = (
+            f"{trap_name} is draining win rate at {trap_wr:.1f}% "
+            f"({trap_wins}W-{trap_games - trap_wins}L across {trap_games} games)."
+        )
+        if climber_candidates and climber_candidates[0][0] != trap_name:
+            climber = climber_candidates[0]
+            trap_text = (
+                f"{trap_name} is draining win rate at {trap_wr:.1f}% "
+                f"({trap_wins}W-{trap_games - trap_wins}L), while {climber[0]} "
+                f"leads at {float(climber[3]):.1f}%."
+            )
+        insights.append(
+            {
+                "key": "hero_pool_trap",
+                "title": "Hero Pool Trap",
+                "text": trap_text,
+                "sample_size": trap_games,
+                "win_rate": trap_wr,
+                "tone": "loss",
+                "buckets": None,
+            }
+        )
+
+    # 4. Radiant vs Dire
     radiant = side_rows.get("radiant")
     dire = side_rows.get("dire")
     if (
@@ -334,18 +585,18 @@ def get_player_insights(account_id: int, days: int = 90):
         dire_rate = round((dire[1] / dire[0]) * 100, 1)
         if rad_rate > dire_rate:
             side_text = (
-                f"You win more as Radiant ({rad_rate:.1f}% across {radiant[0]} games) "
-                f"than Dire ({dire_rate:.1f}% across {dire[0]} games)."
+                f"Radiant: {rad_rate:.1f}% ({radiant[0]}g) vs "
+                f"Dire: {dire_rate:.1f}% ({dire[0]}g)."
             )
         elif dire_rate > rad_rate:
             side_text = (
-                f"You win more as Dire ({dire_rate:.1f}% across {dire[0]} games) "
-                f"than Radiant ({rad_rate:.1f}% across {radiant[0]} games)."
+                f"Dire: {dire_rate:.1f}% ({dire[0]}g) vs "
+                f"Radiant: {rad_rate:.1f}% ({radiant[0]}g)."
             )
         else:
             side_text = (
-                f"Your Radiant ({rad_rate:.1f}%, {radiant[0]} games) and Dire "
-                f"({dire_rate:.1f}%, {dire[0]} games) win rates are even."
+                f"Radiant ({rad_rate:.1f}%, {radiant[0]}g) and Dire "
+                f"({dire_rate:.1f}%, {dire[0]}g) are even."
             )
         insights.append(
             {
@@ -355,25 +606,11 @@ def get_player_insights(account_id: int, days: int = 90):
                 "sample_size": radiant[0] + dire[0],
                 "win_rate": max(rad_rate, dire_rate),
                 "tone": "neutral",
+                "buckets": None,
             }
         )
 
-    if long_count >= MIN_INSIGHT_SAMPLE:
-        long_rate = round((long_wins / long_count) * 100, 1)
-        insights.append(
-            {
-                "key": "long_games",
-                "title": "Late games (45+ min)",
-                "text": (
-                    f"Games lasting 45+ minutes: {long_rate:.1f}% win rate "
-                    f"({long_wins}W-{long_count - long_wins}L across {long_count} games)."
-                ),
-                "sample_size": long_count,
-                "win_rate": long_rate,
-                "tone": "win" if long_rate >= 50 else "loss",
-            }
-        )
-
+    # 5. After 2 straight losses (PostgreSQL LAG window function)
     if streak_count >= MIN_INSIGHT_SAMPLE:
         streak_rate = round((streak_wins / streak_count) * 100, 1)
         insights.append(
@@ -381,12 +618,13 @@ def get_player_insights(account_id: int, days: int = 90):
                 "key": "after_two_losses",
                 "title": "After 2 straight losses",
                 "text": (
-                    f"After 2 losses in a row: {streak_rate:.1f}% win rate "
+                    f"Next-game win rate is {streak_rate:.1f}% "
                     f"({streak_wins}W-{streak_count - streak_wins}L across {streak_count} games)."
                 ),
                 "sample_size": streak_count,
                 "win_rate": streak_rate,
                 "tone": "win" if streak_rate >= 50 else "loss",
+                "buckets": None,
             }
         )
 

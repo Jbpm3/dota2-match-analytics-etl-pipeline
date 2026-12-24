@@ -1,3 +1,14 @@
+export type QueueMode = 'all' | 'ranked' | 'unranked' | 'turbo'
+
+export type PlayerProfile = {
+  persona_name: string | null
+  avatar_url: string | null
+  profile_url: string | null
+  rank_tier: number | null
+  leaderboard_rank: number | null
+  estimated_mmr: number | null
+}
+
 export type BestHero = {
   hero_id: number
   hero_name: string
@@ -9,9 +20,98 @@ export type BestHero = {
 
 export type PlayerSummary = {
   account_id: number
+  mode: QueueMode
   total_matches: number
+  recent_wins: number
   win_rate: number
+  avg_duration_seconds: number | null
   weekly_matches: number
   weekly_win_rate: number
+  stored_matches: number
+  last_match_played_at: string | null
+  last_synced_at: string | null
+  profile: PlayerProfile | null
   best_hero: BestHero | null
 }
+
+export type TrendPoint = {
+  week_start: string
+  matches_played: number
+  wins: number
+  losses: number
+  win_rate: number
+}
+
+export type TrendsResponse = {
+  account_id: number
+  mode: QueueMode
+  days: number
+  granularity: 'day' | 'week'
+  points: TrendPoint[]
+}
+
+export type HeroStat = {
+  hero_id: number
+  hero_name: string
+  hero_image: string | null
+  primary_attr: string | null
+  matches_played: number
+  wins: number
+  losses: number
+  win_rate: number
+  qualified: boolean
+}
+
+export type HeroesResponse = {
+  account_id: number
+  mode: QueueMode
+  window_days: number | null
+  min_matches: number
+  heroes: HeroStat[]
+}
+
+export type PaceBucket = {
+  label: string
+  matches_played: number
+  wins: number
+  losses: number
+  win_rate: number
+}
+
+export type InsightTone = 'win' | 'loss' | 'neutral'
+
+export type InsightItem = {
+  key: string
+  title: string
+  text: string
+  sample_size: number
+  win_rate: number
+  tone: InsightTone
+  buckets: PaceBucket[] | null
+}
+
+export type InsightsResponse = {
+  account_id: number
+  mode: QueueMode
+  days: number
+  insights: InsightItem[]
+}
+
+export type SyncResponse = {
+  account_id: number
+  fetched_matches: number
+  inserted_matches: number
+  stored_matches: number
+  last_synced_at: string
+}
+
+export type SavedAccount = {
+  accountId: string
+  label: string
+  pinned: boolean
+}
+
+export type TrendFilter =
+  | { kind: 'preset'; days: 7 | 14 | 30 | 90 }
+  | { kind: 'custom_days'; days: number; label: string }
+  | { kind: 'custom_dates'; startDate: string; endDate: string; label: string }
