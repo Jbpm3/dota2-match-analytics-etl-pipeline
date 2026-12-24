@@ -1,2 +1,5 @@
 requests
 psycopg[binary]
+fastapi
+uvicorn[standard]
+python-dotenv
