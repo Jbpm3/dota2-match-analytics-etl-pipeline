@@ -1,55 +1,15 @@
 import { useState } from 'react'
 import type { HeroSortMetric, HeroStat } from '../../types/player'
+import {
+  formatShortDate,
+  getAttributeMeta,
+  getHeroAbbr,
+} from '../../utils/heroMeta'
 
 type HeroRowProps = {
   hero: HeroStat
   maxMatches: number
   sortBy: HeroSortMetric
-}
-
-type AttributeMeta = {
-  code: string
-  label: string
-  color: string
-}
-
-function getAttributeMeta(primaryAttr: string | null): AttributeMeta {
-  switch (primaryAttr) {
-    case 'str':
-      return { code: 'STR', label: 'Strength', color: 'var(--color-strength)' }
-    case 'agi':
-      return { code: 'AGI', label: 'Agility', color: 'var(--color-agility)' }
-    case 'int':
-      return {
-        code: 'INT',
-        label: 'Intelligence',
-        color: 'var(--color-intelligence)',
-      }
-    case 'all':
-      return { code: 'UNI', label: 'Universal', color: 'var(--color-universal)' }
-    default:
-      return { code: '—', label: 'Hero', color: 'var(--color-muted)' }
-  }
-}
-
-function getHeroAbbr(name: string): string {
-  const cleaned = name.replace(/[^a-zA-Z0-9\s]/g, '').trim()
-  if (!cleaned) return '??'
-  const parts = cleaned.split(/\s+/)
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-  }
-  return cleaned.slice(0, 3).toUpperCase()
-}
-
-function formatShortDate(iso: string | null): string {
-  if (!iso) return '—'
-  const parsed = new Date(iso)
-  if (Number.isNaN(parsed.getTime())) return '—'
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-  }).format(parsed)
 }
 
 function renderTrailingMetric(hero: HeroStat, sortBy: HeroSortMetric) {

@@ -12,6 +12,7 @@ import {
 } from './services/playerApi'
 import type {
   AppTab,
+  AttributeFilter,
   HeroSortMetric,
   HeroStat,
   HeroWindowFilter,
@@ -22,6 +23,7 @@ import type {
   TrendFilter,
   TrendPoint,
 } from './types/player'
+import { isHeroSortMetric } from './utils/heroMeta'
 import './App.css'
 
 const DEFAULT_ACCOUNT_ID = '909467283'
@@ -55,6 +57,16 @@ function isAppTab(value: string | null): value is AppTab {
   return value === 'overview' || value === 'heroes'
 }
 
+function isAttributeFilter(value: string | null): value is AttributeFilter {
+  return (
+    value === 'all' ||
+    value === 'str' ||
+    value === 'agi' ||
+    value === 'int' ||
+    value === 'uni'
+  )
+}
+
 function loadSavedAccounts(): SavedAccount[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
@@ -85,6 +97,11 @@ function readInitialUrlState(fallbackAccountId: string): {
   accountId: string
   mode: QueueMode
   trendFilter: TrendFilter
+  poolSortBy: HeroSortMetric
+  poolWindow: HeroWindowFilter
+  attrFilter: AttributeFilter
+  minGamesOnly: boolean
+  heroSearch: string
 } {
   const params = new URLSearchParams(window.location.search)
   const rawTab = params.get('tab')
@@ -96,6 +113,30 @@ function readInitialUrlState(fallbackAccountId: string): {
 
   const rawMode = params.get('mode')
   const mode: QueueMode = isQueueMode(rawMode) ? rawMode : 'all'
+
+  const rawPoolSort = params.get('pool_sort')
+  const poolSortBy: HeroSortMetric = isHeroSortMetric(rawPoolSort)
+    ? rawPoolSort
+    : 'matches'
+
+  const rawPoolDays = params.get('pool_days')
+  let poolWindow: HeroWindowFilter = { kind: 'days', days: 90 }
+  if (rawPoolDays === 'all') {
+    poolWindow = { kind: 'all' }
+  } else if (rawPoolDays) {
+    const parsed = Number(rawPoolDays)
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 365) {
+      poolWindow = { kind: 'days', days: parsed }
+    }
+  }
+
+  const rawAttr = params.get('attr')
+  const attrFilter: AttributeFilter = isAttributeFilter(rawAttr)
+    ? rawAttr
+    : 'all'
+
+  const minGamesOnly = params.get('min3') === '1'
+  const heroSearch = params.get('q') ?? ''
 
   const start = params.get('start')
   const end = params.get('end')
@@ -110,6 +151,11 @@ function readInitialUrlState(fallbackAccountId: string): {
       tab,
       accountId,
       mode,
+      poolSortBy,
+      poolWindow,
+      attrFilter,
+      minGamesOnly,
+      heroSearch,
       trendFilter: {
         kind: 'custom_dates',
         startDate: start,
@@ -125,6 +171,11 @@ function readInitialUrlState(fallbackAccountId: string): {
       tab,
       accountId,
       mode,
+      poolSortBy,
+      poolWindow,
+      attrFilter,
+      minGamesOnly,
+      heroSearch,
       trendFilter: { kind: 'preset', days: rawDays },
     }
   }
@@ -133,6 +184,11 @@ function readInitialUrlState(fallbackAccountId: string): {
       tab,
       accountId,
       mode,
+      poolSortBy,
+      poolWindow,
+      attrFilter,
+      minGamesOnly,
+      heroSearch,
       trendFilter: {
         kind: 'custom_days',
         days: rawDays,
@@ -141,7 +197,17 @@ function readInitialUrlState(fallbackAccountId: string): {
     }
   }
 
-  return { tab, accountId, mode, trendFilter: { kind: 'preset', days: 90 } }
+  return {
+    tab,
+    accountId,
+    mode,
+    poolSortBy,
+    poolWindow,
+    attrFilter,
+    minGamesOnly,
+    heroSearch,
+    trendFilter: { kind: 'preset', days: 90 },
+  }
 }
 
 function persistSavedAccounts(accounts: SavedAccount[]): void {
@@ -175,11 +241,19 @@ function App() {
   })
 
   // Dedicated Heroes tab state
-  const [poolSortBy, setPoolSortBy] = useState<HeroSortMetric>('matches')
-  const [poolWindow, setPoolWindow] = useState<HeroWindowFilter>({
-    kind: 'days',
-    days: 90,
-  })
+  const [poolSortBy, setPoolSortBy] = useState<HeroSortMetric>(
+    initialState.poolSortBy,
+  )
+  const [poolWindow, setPoolWindow] = useState<HeroWindowFilter>(
+    initialState.poolWindow,
+  )
+  const [attrFilter, setAttrFilter] = useState<AttributeFilter>(
+    initialState.attrFilter,
+  )
+  const [minGamesOnly, setMinGamesOnly] = useState<boolean>(
+    initialState.minGamesOnly,
+  )
+  const [heroSearch, setHeroSearch] = useState<string>(initialState.heroSearch)
 
   const [refreshTick, setRefreshTick] = useState(0)
   const [trendsRetryTick, setTrendsRetryTick] = useState(0)
@@ -228,35 +302,55 @@ function App() {
     } else if (trendFilter.days !== 90) {
       params.set('days', String(trendFilter.days))
     }
+    if (activeTab === 'heroes') {
+      if (poolSortBy !== 'matches') {
+        params.set('pool_sort', poolSortBy)
+      }
+      if (poolWindow.kind === 'all') {
+        params.set('pool_days', 'all')
+      } else if (poolWindow.days !== 90) {
+        params.set('pool_days', String(poolWindow.days))
+      }
+      if (attrFilter !== 'all') {
+        params.set('attr', attrFilter)
+      }
+      if (minGamesOnly) {
+        params.set('min3', '1')
+      }
+      if (heroSearch.trim()) {
+        params.set('q', heroSearch.trim())
+      }
+    }
 
     const nextUrl = `${window.location.pathname}?${params.toString()}`
     window.history.replaceState(null, '', nextUrl)
-  }, [activeTab, searchedId, mode, trendFilter])
+  }, [
+    activeTab,
+    searchedId,
+    mode,
+    trendFilter,
+    poolSortBy,
+    poolWindow,
+    attrFilter,
+    minGamesOnly,
+    heroSearch,
+  ])
 
   useEffect(() => {
     const controller = new AbortController()
 
-    async function loadCoreOverview() {
+    async function loadSummary() {
       setLoading(true)
       setError(null)
 
       try {
-        const [summaryData, insightsData] = await Promise.all([
-          fetchPlayerSummary({
-            accountId: searchedId,
-            mode,
-            signal: controller.signal,
-          }),
-          fetchPlayerInsights({
-            accountId: searchedId,
-            days: 90,
-            mode,
-            signal: controller.signal,
-          }),
-        ])
+        const summaryData = await fetchPlayerSummary({
+          accountId: searchedId,
+          mode,
+          signal: controller.signal,
+        })
 
         setPlayer(summaryData)
-        setInsights(insightsData.insights)
 
         const resolvedLabel =
           summaryData.profile?.persona_name?.trim() ||
@@ -295,9 +389,34 @@ function App() {
       }
     }
 
-    void loadCoreOverview()
+    void loadSummary()
     return () => controller.abort()
   }, [searchedId, mode, refreshTick])
+
+  useEffect(() => {
+    if (activeTab !== 'overview') return
+    const controller = new AbortController()
+
+    async function loadInsights() {
+      try {
+        const insightsData = await fetchPlayerInsights({
+          accountId: searchedId,
+          days: 90,
+          mode,
+          signal: controller.signal,
+        })
+        setInsights(insightsData.insights)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return
+        }
+        setInsights([])
+      }
+    }
+
+    void loadInsights()
+    return () => controller.abort()
+  }, [activeTab, searchedId, mode, refreshTick])
 
   useEffect(() => {
     if (activeTab !== 'overview') return
@@ -553,16 +672,30 @@ function App() {
           </button>
         </section>
       ) : loading ? (
-        <div className="overview-stack" aria-live="polite">
-          <div className="player-banner-skeleton" aria-hidden="true">
-            <span className="skeleton-avatar" />
-            <div className="skeleton-banner-lines">
-              <span className="skeleton-value" />
-              <span className="skeleton-line" />
+        activeTab === 'heroes' ? (
+          <div className="overview-stack" aria-live="polite">
+            <div className="heroes-loading-skeleton" aria-hidden="true">
+              {[1, 2, 3, 4, 5, 6].map((row) => (
+                <span
+                  key={row}
+                  className="skeleton-line"
+                  style={{ width: '100%', height: 34, marginTop: 0 }}
+                />
+              ))}
             </div>
           </div>
-          <div className="chart-skeleton" aria-hidden="true" />
-        </div>
+        ) : (
+          <div className="overview-stack" aria-live="polite">
+            <div className="player-banner-skeleton" aria-hidden="true">
+              <span className="skeleton-avatar" />
+              <div className="skeleton-banner-lines">
+                <span className="skeleton-value" />
+                <span className="skeleton-line" />
+              </div>
+            </div>
+            <div className="chart-skeleton" aria-hidden="true" />
+          </div>
+        )
       ) : player ? (
         activeTab === 'heroes' ? (
           <Heroes
@@ -571,11 +704,17 @@ function App() {
             mode={mode}
             sortBy={poolSortBy}
             windowFilter={poolWindow}
+            attrFilter={attrFilter}
+            minGamesOnly={minGamesOnly}
+            heroSearch={heroSearch}
             loading={poolLoading}
             error={poolError}
             onModeChange={setMode}
             onSortChange={setPoolSortBy}
             onWindowChange={setPoolWindow}
+            onAttrFilterChange={setAttrFilter}
+            onMinGamesOnlyChange={setMinGamesOnly}
+            onHeroSearchChange={setHeroSearch}
             onRetry={() => setPoolRetryTick((tick) => tick + 1)}
           />
         ) : (

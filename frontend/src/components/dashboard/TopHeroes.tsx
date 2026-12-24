@@ -4,6 +4,14 @@ import type {
   HeroStat,
   HeroWindowFilter,
 } from '../../types/player'
+import {
+  formatWindowLabel,
+  getWindowSelectValue,
+  HERO_SORT_OPTIONS,
+  isHeroSortMetric,
+  parseCustomDaysInput,
+  PRESET_HERO_WINDOWS,
+} from '../../utils/heroMeta'
 import HeroRow from './HeroRow'
 
 type TopHeroesProps = {
@@ -17,18 +25,6 @@ type TopHeroesProps = {
   onRetry: () => void
 }
 
-const SORT_OPTIONS: readonly { value: HeroSortMetric; label: string }[] = [
-  { value: 'win_rate', label: 'Sort: Win rate' },
-  { value: 'matches', label: 'Sort: Matches played' },
-  { value: 'net_wins', label: 'Sort: Net wins (+/−)' },
-  { value: 'kda', label: 'Sort: Avg KDA' },
-  { value: 'kills', label: 'Sort: Avg kills' },
-  { value: 'low_deaths', label: 'Sort: Fewest deaths' },
-  { value: 'recent', label: 'Sort: Recently played' },
-]
-
-const PRESET_WINDOWS = [7, 14, 30, 90] as const
-
 const TRAILING_COL_LABELS: Record<HeroSortMetric, string> = {
   win_rate: 'Record',
   matches: 'Record',
@@ -37,24 +33,6 @@ const TRAILING_COL_LABELS: Record<HeroSortMetric, string> = {
   kills: 'Avg K',
   low_deaths: 'Avg D',
   recent: 'Last played',
-}
-
-function isHeroSortMetric(value: string): value is HeroSortMetric {
-  return SORT_OPTIONS.some((option) => option.value === value)
-}
-
-function getWindowSelectValue(filter: HeroWindowFilter, customOpen: boolean): string {
-  if (customOpen) return 'custom'
-  if (filter.kind === 'all') return 'all'
-  if (PRESET_WINDOWS.some((days) => days === filter.days)) {
-    return String(filter.days)
-  }
-  return 'custom'
-}
-
-function formatWindowLabel(filter: HeroWindowFilter): string {
-  if (filter.kind === 'all') return 'All stored'
-  return `Last ${filter.days} ${filter.days === 1 ? 'day' : 'days'}`
 }
 
 function TopHeroes({
@@ -101,19 +79,14 @@ function TopHeroes({
 
   function handleCustomSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const match = customDaysInput.trim().match(/^(\d{1,3})\s*(d|days?)?$/i)
-    if (!match) {
-      setCustomError('Enter a number of days from 1 to 365 (e.g. 45).')
-      return
-    }
-    const parsed = Number(match[1])
-    if (parsed < 1 || parsed > 365) {
-      setCustomError('Custom window must be between 1 and 365 days.')
+    const result = parseCustomDaysInput(customDaysInput)
+    if ('error' in result) {
+      setCustomError(result.error)
       return
     }
     setCustomError(null)
     setCustomOpen(false)
-    onWindowChange({ kind: 'days', days: parsed })
+    onWindowChange({ kind: 'days', days: result.days })
   }
 
   return (
@@ -141,7 +114,7 @@ function TopHeroes({
             <option value="all">All stored</option>
             <option value="custom">
               {windowFilter.kind === 'days' &&
-              !PRESET_WINDOWS.some((d) => d === windowFilter.days)
+              !PRESET_HERO_WINDOWS.some((d) => d === windowFilter.days)
                 ? `Custom (${windowFilter.days}d)`
                 : 'Custom days…'}
             </option>
@@ -160,7 +133,7 @@ function TopHeroes({
               }
             }}
           >
-            {SORT_OPTIONS.map((option) => (
+            {HERO_SORT_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>

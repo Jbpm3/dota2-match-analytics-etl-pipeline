@@ -1,5 +1,7 @@
 export type AppTab = 'overview' | 'heroes'
 
+export type AttributeFilter = 'all' | 'str' | 'agi' | 'int' | 'uni'
+
 export type QueueMode = 'all' | 'ranked' | 'unranked' | 'turbo'
 
 export type HeroSortMetric =

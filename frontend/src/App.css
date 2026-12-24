@@ -1746,6 +1746,26 @@
     display: none;
   }
 
+  .heroes-pool-table th.col-hero,
+  .heroes-pool-table td.hero-cell-name {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    border-right: 1px solid var(--color-border);
+  }
+
+  .heroes-pool-table thead th.col-hero {
+    background-color: var(--color-table-head);
+  }
+
+  .heroes-pool-table tbody tr td.hero-cell-name {
+    background-color: var(--color-card);
+  }
+
+  .heroes-pool-table tbody tr:nth-child(even) td.hero-cell-name {
+    background-color: var(--color-card-alt);
+  }
+
   .custom-range-form {
     width: 100%;
   }
@@ -1759,15 +1779,77 @@
 
 @media (pointer: coarse) {
   .saved-pin-btn,
-  .saved-remove-btn {
+  .saved-remove-btn,
+  .clear-input-btn {
     min-width: 40px;
     min-height: 40px;
   }
 
-  .saved-select-btn {
+  .saved-select-btn,
+  .sort-th-btn,
+  .heroes-check-label,
+  .mode-tab,
+  .roshan-select {
     min-height: 40px;
-    padding: 4px 6px;
+    padding-top: 4px;
+    padding-bottom: 4px;
   }
+
+  .sort-th-btn,
+  .mode-tab {
+    min-width: 40px;
+  }
+
+  .heroes-filter-input {
+    min-height: 40px;
+  }
+
+  .heroes-filter-input.has-clear {
+    padding-right: 42px;
+  }
+
+  .clear-input-btn {
+    right: 0;
+  }
+}
+
+.heroes-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.heroes-filter-input.has-clear {
+  padding-right: 32px;
+}
+
+.clear-input-btn {
+  position: absolute;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.clear-input-btn:hover {
+  color: var(--color-text);
+  background-color: var(--color-card-raised);
+}
+
+.heroes-loading-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-card);
 }
 
 @media (prefers-reduced-motion: reduce) {

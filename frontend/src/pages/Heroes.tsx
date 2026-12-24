@@ -1,13 +1,23 @@
 import { useState, type FormEvent } from 'react'
 import type {
+  AttributeFilter,
   HeroSortMetric,
   HeroStat,
   HeroWindowFilter,
   PlayerSummary,
   QueueMode,
 } from '../types/player'
-
-type AttributeFilter = 'all' | 'str' | 'agi' | 'int' | 'uni'
+import {
+  formatShortDate,
+  formatWindowLabel,
+  getAttributeMeta,
+  getHeroAbbr,
+  getWindowSelectValue,
+  HERO_SORT_OPTIONS,
+  isHeroSortMetric,
+  parseCustomDaysInput,
+  PRESET_HERO_WINDOWS,
+} from '../utils/heroMeta'
 
 const QUEUE_MODES: readonly { value: QueueMode; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -28,29 +38,23 @@ const ATTRIBUTE_TABS: readonly {
   { value: 'uni', label: 'UNI', color: 'var(--color-universal)' },
 ]
 
-const SORT_OPTIONS: readonly { value: HeroSortMetric; label: string }[] = [
-  { value: 'matches', label: 'Sort: Matches played' },
-  { value: 'win_rate', label: 'Sort: Win rate' },
-  { value: 'net_wins', label: 'Sort: Net wins (+/−)' },
-  { value: 'kda', label: 'Sort: Avg KDA' },
-  { value: 'kills', label: 'Sort: Avg kills' },
-  { value: 'low_deaths', label: 'Sort: Fewest deaths' },
-  { value: 'recent', label: 'Sort: Recently played' },
-]
-
-const PRESET_WINDOWS = [7, 14, 30, 90] as const
-
 type HeroesProps = {
   player: PlayerSummary
   heroes: HeroStat[]
   mode: QueueMode
   sortBy: HeroSortMetric
   windowFilter: HeroWindowFilter
+  attrFilter: AttributeFilter
+  minGamesOnly: boolean
+  heroSearch: string
   loading: boolean
   error: string | null
   onModeChange: (mode: QueueMode) => void
   onSortChange: (sortBy: HeroSortMetric) => void
   onWindowChange: (windowFilter: HeroWindowFilter) => void
+  onAttrFilterChange: (attr: AttributeFilter) => void
+  onMinGamesOnlyChange: (value: boolean) => void
+  onHeroSearchChange: (value: string) => void
   onRetry: () => void
 }
 
@@ -84,115 +88,46 @@ function getInitials(name: string): string {
   return cleaned.slice(0, 2).toUpperCase()
 }
 
-function getHeroAbbr(name: string): string {
-  const cleaned = name.replace(/[^a-zA-Z0-9\s]/g, '').trim()
-  if (!cleaned) return '??'
-  const parts = cleaned.split(/\s+/)
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-  }
-  return cleaned.slice(0, 3).toUpperCase()
-}
-
-function getAttributeMeta(primaryAttr: string | null): {
-  code: string
-  filterKey: Exclude<AttributeFilter, 'all'> | null
-  label: string
-  color: string
-} {
-  switch (primaryAttr) {
-    case 'str':
-      return {
-        code: 'STR',
-        filterKey: 'str',
-        label: 'Strength',
-        color: 'var(--color-strength)',
-      }
-    case 'agi':
-      return {
-        code: 'AGI',
-        filterKey: 'agi',
-        label: 'Agility',
-        color: 'var(--color-agility)',
-      }
-    case 'int':
-      return {
-        code: 'INT',
-        filterKey: 'int',
-        label: 'Intelligence',
-        color: 'var(--color-intelligence)',
-      }
-    case 'all':
-      return {
-        code: 'UNI',
-        filterKey: 'uni',
-        label: 'Universal',
-        color: 'var(--color-universal)',
-      }
-    default:
-      return {
-        code: '—',
-        filterKey: null,
-        label: 'Hero',
-        color: 'var(--color-muted)',
-      }
-  }
-}
-
-function formatShortDate(iso: string | null): string {
-  if (!iso) return '—'
-  const parsed = new Date(iso)
-  if (Number.isNaN(parsed.getTime())) return '—'
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-  }).format(parsed)
-}
-
-function isHeroSortMetric(value: string): value is HeroSortMetric {
-  return SORT_OPTIONS.some((option) => option.value === value)
-}
-
-function getWindowSelectValue(
-  filter: HeroWindowFilter,
-  customOpen: boolean,
-): string {
-  if (customOpen) return 'custom'
-  if (filter.kind === 'all') return 'all'
-  if (PRESET_WINDOWS.some((days) => days === filter.days)) {
-    return String(filter.days)
-  }
-  return 'custom'
-}
-
-function formatWindowLabel(filter: HeroWindowFilter): string {
-  if (filter.kind === 'all') return 'All stored'
-  return `Last ${filter.days} ${filter.days === 1 ? 'day' : 'days'}`
-}
-
 function Heroes({
   player,
   heroes,
   mode,
   sortBy,
   windowFilter,
+  attrFilter,
+  minGamesOnly,
+  heroSearch,
   loading,
   error,
   onModeChange,
   onSortChange,
   onWindowChange,
+  onAttrFilterChange,
+  onMinGamesOnlyChange,
+  onHeroSearchChange,
   onRetry,
 }: HeroesProps) {
-  const [attrFilter, setAttrFilter] = useState<AttributeFilter>('all')
-  const [minGamesOnly, setMinGamesOnly] = useState(false)
-  const [heroSearch, setHeroSearch] = useState('')
   const [customOpen, setCustomOpen] = useState(false)
   const [customDaysInput, setCustomDaysInput] = useState('')
-  const [customError, setCustomError] = useState<string | null>(null)
+  const [customErrorState, setCustomErrorState] = useState<{
+    accountId: number
+    message: string
+  } | null>(null)
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null)
   const [failedHeroImgs, setFailedHeroImgs] = useState<Record<number, boolean>>(
     {},
   )
+
+  const customError =
+    customErrorState?.accountId === player.account_id
+      ? customErrorState.message
+      : null
+
+  function setCustomError(message: string | null) {
+    setCustomErrorState(
+      message ? { accountId: player.account_id, message } : null,
+    )
+  }
 
   const displayName =
     player.profile?.persona_name?.trim() || `Account #${player.account_id}`
@@ -260,25 +195,30 @@ function Heroes({
 
   function handleCustomSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const match = customDaysInput.trim().match(/^(\d{1,3})\s*(d|days?)?$/i)
-    if (!match) {
-      setCustomError('Enter a number of days from 1 to 365 (e.g. 45).')
-      return
-    }
-    const parsed = Number(match[1])
-    if (parsed < 1 || parsed > 365) {
-      setCustomError('Custom window must be between 1 and 365 days.')
+    const result = parseCustomDaysInput(customDaysInput)
+    if ('error' in result) {
+      setCustomError(result.error)
       return
     }
     setCustomError(null)
     setCustomOpen(false)
-    onWindowChange({ kind: 'days', days: parsed })
+    onWindowChange({ kind: 'days', days: result.days })
   }
 
   function resetLocalFilters() {
-    setAttrFilter('all')
-    setMinGamesOnly(false)
-    setHeroSearch('')
+    onAttrFilterChange('all')
+    onMinGamesOnlyChange(false)
+    onHeroSearchChange('')
+  }
+
+  function handleKdaHeaderClick() {
+    if (sortBy === 'kda') {
+      onSortChange('kills')
+    } else if (sortBy === 'kills') {
+      onSortChange('low_deaths')
+    } else {
+      onSortChange('kda')
+    }
   }
 
   const isKdaColActive =
@@ -376,7 +316,7 @@ function Heroes({
                   type="button"
                   className={`mode-tab${isActive ? ' active' : ''}`}
                   aria-pressed={isActive}
-                  onClick={() => setAttrFilter(tab.value)}
+                  onClick={() => onAttrFilterChange(tab.value)}
                 >
                   {tab.color && (
                     <span
@@ -395,7 +335,7 @@ function Heroes({
             <input
               type="checkbox"
               checked={minGamesOnly}
-              onChange={(event) => setMinGamesOnly(event.target.checked)}
+              onChange={(event) => onMinGamesOnlyChange(event.target.checked)}
             />
             <span>3+ games only</span>
           </label>
@@ -418,7 +358,7 @@ function Heroes({
             <option value="all">All stored</option>
             <option value="custom">
               {windowFilter.kind === 'days' &&
-              !PRESET_WINDOWS.some((d) => d === windowFilter.days)
+              !PRESET_HERO_WINDOWS.some((d) => d === windowFilter.days)
                 ? `Custom (${windowFilter.days}d)`
                 : 'Custom days…'}
             </option>
@@ -437,7 +377,7 @@ function Heroes({
               }
             }}
           >
-            {SORT_OPTIONS.map((option) => (
+            {HERO_SORT_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
@@ -447,14 +387,37 @@ function Heroes({
           <label className="sr-only" htmlFor="heroes-tab-search">
             Filter heroes by name
           </label>
-          <input
-            id="heroes-tab-search"
-            type="text"
-            className="heroes-filter-input"
-            value={heroSearch}
-            onChange={(event) => setHeroSearch(event.target.value)}
-            placeholder="Filter hero…"
-          />
+          <div className="heroes-search-wrap">
+            <input
+              id="heroes-tab-search"
+              type="text"
+              className={`heroes-filter-input${heroSearch ? ' has-clear' : ''}`}
+              value={heroSearch}
+              onChange={(event) => onHeroSearchChange(event.target.value)}
+              placeholder="Filter hero…"
+            />
+            {heroSearch && (
+              <button
+                type="button"
+                className="clear-input-btn"
+                aria-label="Clear hero filter"
+                title="Clear hero filter"
+                onClick={() => onHeroSearchChange('')}
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden="true"
+                >
+                  <path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" />
+                </svg>
+              </button>
+            )}
+          </div>
         </div>
 
         {isCustomActive && (
@@ -532,7 +495,7 @@ function Heroes({
             <table className="heroes-table heroes-pool-table">
               <thead>
                 <tr>
-                  <th>Hero</th>
+                  <th className="col-hero">Hero</th>
                   <th
                     className="col-matches"
                     aria-sort={sortBy === 'matches' ? 'descending' : 'none'}
@@ -561,20 +524,19 @@ function Heroes({
                   </th>
                   <th
                     className="col-kda"
-                    aria-sort={
-                      isKdaColActive
-                        ? sortBy === 'low_deaths'
-                          ? 'ascending'
-                          : 'descending'
-                        : 'none'
-                    }
+                    aria-sort={sortBy === 'kda' ? 'descending' : 'none'}
                   >
                     <button
                       type="button"
                       className={`sort-th-btn${isKdaColActive ? ' active' : ''}`}
-                      onClick={() => onSortChange('kda')}
+                      onClick={handleKdaHeaderClick}
+                      title="Click to cycle: Avg KDA, Avg kills, Fewest deaths"
                     >
-                      Avg KDA
+                      {sortBy === 'kills'
+                        ? 'Avg KDA (K)'
+                        : sortBy === 'low_deaths'
+                          ? 'Avg KDA (D)'
+                          : 'Avg KDA'}
                       {isKdaColActive && (
                         <SortArrow ascending={sortBy === 'low_deaths'} />
                       )}
