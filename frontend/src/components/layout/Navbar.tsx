@@ -1,27 +1,40 @@
-function Navbar() {
+import type { AppTab } from '../../types/player'
+
+type NavbarProps = {
+  activeTab: AppTab
+  onTabChange: (tab: AppTab) => void
+}
+
+function Navbar({ activeTab, onTabChange }: NavbarProps) {
   return (
     <nav className="navbar" aria-label="Main navigation">
-      <a href="#overview" className="navbar-link active" aria-current="page">
+      <button
+        type="button"
+        className={`navbar-link${activeTab === 'overview' ? ' active' : ''}`}
+        aria-current={activeTab === 'overview' ? 'page' : undefined}
+        onClick={() => onTabChange('overview')}
+      >
         Overview
-      </a>
-      <span
-        className="navbar-link navbar-link-disabled"
-        aria-disabled="true"
-        title="Planned for Phase 4"
+      </button>
+      <button
+        type="button"
+        className={`navbar-link${activeTab === 'heroes' ? ' active' : ''}`}
+        aria-current={activeTab === 'heroes' ? 'page' : undefined}
+        onClick={() => onTabChange('heroes')}
       >
         Heroes
-      </span>
+      </button>
       <span
         className="navbar-link navbar-link-disabled"
         aria-disabled="true"
-        title="Planned for Phase 4"
+        title="Upcoming in Phase 4"
       >
         Matches
       </span>
       <span
         className="navbar-link navbar-link-disabled"
         aria-disabled="true"
-        title="Planned for Phase 4"
+        title="Upcoming in Phase 4"
       >
         Insights
       </span>

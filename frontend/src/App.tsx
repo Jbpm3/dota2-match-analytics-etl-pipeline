@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import Navbar from './components/layout/Navbar'
+import PlayerSearch from './components/layout/PlayerSearch'
+import Heroes from './pages/Heroes'
 import Overview from './pages/Overview'
 import {
   fetchPlayerHeroes,
@@ -8,6 +11,7 @@ import {
   syncPlayerAccount,
 } from './services/playerApi'
 import type {
+  AppTab,
   HeroSortMetric,
   HeroStat,
   HeroWindowFilter,
@@ -47,6 +51,10 @@ function isQueueMode(value: string | null): value is QueueMode {
   )
 }
 
+function isAppTab(value: string | null): value is AppTab {
+  return value === 'overview' || value === 'heroes'
+}
+
 function loadSavedAccounts(): SavedAccount[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
@@ -73,11 +81,15 @@ function loadSavedAccounts(): SavedAccount[] {
 }
 
 function readInitialUrlState(fallbackAccountId: string): {
+  tab: AppTab
   accountId: string
   mode: QueueMode
   trendFilter: TrendFilter
 } {
   const params = new URLSearchParams(window.location.search)
+  const rawTab = params.get('tab')
+  const tab: AppTab = isAppTab(rawTab) ? rawTab : 'overview'
+
   const rawAccount = params.get('account')
   const accountId =
     rawAccount && /^\d+$/.test(rawAccount) ? rawAccount : fallbackAccountId
@@ -95,6 +107,7 @@ function readInitialUrlState(fallbackAccountId: string): {
     start <= end
   ) {
     return {
+      tab,
       accountId,
       mode,
       trendFilter: {
@@ -108,10 +121,16 @@ function readInitialUrlState(fallbackAccountId: string): {
 
   const rawDays = Number(params.get('days'))
   if (rawDays === 7 || rawDays === 14 || rawDays === 30 || rawDays === 90) {
-    return { accountId, mode, trendFilter: { kind: 'preset', days: rawDays } }
+    return {
+      tab,
+      accountId,
+      mode,
+      trendFilter: { kind: 'preset', days: rawDays },
+    }
   }
   if (Number.isInteger(rawDays) && rawDays >= 1 && rawDays <= 365) {
     return {
+      tab,
       accountId,
       mode,
       trendFilter: {
@@ -122,7 +141,7 @@ function readInitialUrlState(fallbackAccountId: string): {
     }
   }
 
-  return { accountId, mode, trendFilter: { kind: 'preset', days: 90 } }
+  return { tab, accountId, mode, trendFilter: { kind: 'preset', days: 90 } }
 }
 
 function persistSavedAccounts(accounts: SavedAccount[]): void {
@@ -140,23 +159,36 @@ function App() {
     readInitialUrlState(savedAccounts[0]?.accountId ?? DEFAULT_ACCOUNT_ID),
   )
 
+  const [activeTab, setActiveTab] = useState<AppTab>(initialState.tab)
   const [accountId, setAccountId] = useState(initialState.accountId)
   const [searchedId, setSearchedId] = useState(initialState.accountId)
   const [mode, setMode] = useState<QueueMode>(initialState.mode)
   const [trendFilter, setTrendFilter] = useState<TrendFilter>(
     initialState.trendFilter,
   )
+
+  // Overview top heroes state
   const [heroSortBy, setHeroSortBy] = useState<HeroSortMetric>('win_rate')
   const [heroWindow, setHeroWindow] = useState<HeroWindowFilter>({
     kind: 'days',
     days: 7,
   })
+
+  // Dedicated Heroes tab state
+  const [poolSortBy, setPoolSortBy] = useState<HeroSortMetric>('matches')
+  const [poolWindow, setPoolWindow] = useState<HeroWindowFilter>({
+    kind: 'days',
+    days: 90,
+  })
+
   const [refreshTick, setRefreshTick] = useState(0)
   const [trendsRetryTick, setTrendsRetryTick] = useState(0)
   const [heroesRetryTick, setHeroesRetryTick] = useState(0)
+  const [poolRetryTick, setPoolRetryTick] = useState(0)
 
   const [player, setPlayer] = useState<PlayerSummary | null>(null)
   const [heroes, setHeroes] = useState<HeroStat[]>([])
+  const [poolHeroes, setPoolHeroes] = useState<HeroStat[]>([])
   const [insights, setInsights] = useState<InsightItem[]>([])
   const [trends, setTrends] = useState<TrendPoint[]>([])
   const [trendGranularity, setTrendGranularity] = useState<'day' | 'week'>(
@@ -168,6 +200,8 @@ function App() {
   const [trendsError, setTrendsError] = useState<string | null>(null)
   const [heroesLoading, setHeroesLoading] = useState(true)
   const [heroesError, setHeroesError] = useState<string | null>(null)
+  const [poolLoading, setPoolLoading] = useState(true)
+  const [poolError, setPoolError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [syncNotice, setSyncNotice] = useState<string | null>(null)
@@ -181,6 +215,9 @@ function App() {
 
   useEffect(() => {
     const params = new URLSearchParams()
+    if (activeTab !== 'overview') {
+      params.set('tab', activeTab)
+    }
     params.set('account', searchedId)
     if (mode !== 'all') {
       params.set('mode', mode)
@@ -194,7 +231,7 @@ function App() {
 
     const nextUrl = `${window.location.pathname}?${params.toString()}`
     window.history.replaceState(null, '', nextUrl)
-  }, [searchedId, mode, trendFilter])
+  }, [activeTab, searchedId, mode, trendFilter])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -263,6 +300,7 @@ function App() {
   }, [searchedId, mode, refreshTick])
 
   useEffect(() => {
+    if (activeTab !== 'overview') return
     const controller = new AbortController()
 
     async function loadHeroes() {
@@ -298,9 +336,65 @@ function App() {
 
     void loadHeroes()
     return () => controller.abort()
-  }, [searchedId, mode, heroWindow, heroSortBy, refreshTick, heroesRetryTick])
+  }, [
+    activeTab,
+    searchedId,
+    mode,
+    heroWindow,
+    heroSortBy,
+    refreshTick,
+    heroesRetryTick,
+  ])
 
   useEffect(() => {
+    if (activeTab !== 'heroes') return
+    const controller = new AbortController()
+
+    async function loadHeroPool() {
+      setPoolLoading(true)
+      setPoolError(null)
+      try {
+        const data = await fetchPlayerHeroes({
+          accountId: searchedId,
+          window: poolWindow,
+          sortBy: poolSortBy,
+          minMatches: 3,
+          limit: 200,
+          mode,
+          signal: controller.signal,
+        })
+        setPoolHeroes(data.heroes)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return
+        }
+        setPoolHeroes([])
+        setPoolError(
+          err instanceof Error
+            ? err.message
+            : `Failed to fetch hero pool for account ${searchedId}.`,
+        )
+      } finally {
+        if (!controller.signal.aborted) {
+          setPoolLoading(false)
+        }
+      }
+    }
+
+    void loadHeroPool()
+    return () => controller.abort()
+  }, [
+    activeTab,
+    searchedId,
+    mode,
+    poolWindow,
+    poolSortBy,
+    refreshTick,
+    poolRetryTick,
+  ])
+
+  useEffect(() => {
+    if (activeTab !== 'overview') return
     const controller = new AbortController()
 
     async function loadTrends() {
@@ -334,12 +428,14 @@ function App() {
 
     void loadTrends()
     return () => controller.abort()
-  }, [searchedId, mode, trendFilter, refreshTick, trendsRetryTick])
+  }, [activeTab, searchedId, mode, trendFilter, refreshTick, trendsRetryTick])
 
   function handleSelectAccount(nextId: string, label?: string) {
     const normalizedId = nextId.trim()
     if (!/^\d+$/.test(normalizedId)) {
-      setError('Enter a valid numeric Dota 2 Friend ID or pick a player from search.')
+      setError(
+        'Enter a valid numeric Dota 2 Friend ID or pick a player from search.',
+      )
       return
     }
 
@@ -427,42 +523,98 @@ function App() {
   }
 
   return (
-    <Overview
-      player={player}
-      trends={trends}
-      trendGranularity={trendGranularity}
-      trendFilter={trendFilter}
-      trendsLoading={trendsLoading}
-      trendsError={trendsError}
-      heroes={heroes}
-      heroSortBy={heroSortBy}
-      heroWindow={heroWindow}
-      heroesLoading={heroesLoading}
-      heroesError={heroesError}
-      insights={insights}
-      accountId={accountId}
-      activeAccountId={searchedId}
-      savedAccounts={savedAccounts}
-      removedAccount={removedAccount}
-      mode={mode}
-      loading={loading}
-      syncing={syncing}
-      error={error}
-      syncNotice={syncNotice}
-      onAccountIdChange={setAccountId}
-      onSelectAccount={handleSelectAccount}
-      onTogglePinAccount={handleTogglePinAccount}
-      onRemoveSavedAccount={handleRemoveSavedAccount}
-      onUndoRemoveAccount={handleUndoRemoveAccount}
-      onModeChange={setMode}
-      onTrendFilterChange={setTrendFilter}
-      onHeroSortChange={setHeroSortBy}
-      onHeroWindowChange={setHeroWindow}
-      onRetryOverview={() => setRefreshTick((tick) => tick + 1)}
-      onRetryTrends={() => setTrendsRetryTick((tick) => tick + 1)}
-      onRetryHeroes={() => setHeroesRetryTick((tick) => tick + 1)}
-      onSync={handleSync}
-    />
+    <main className="app-shell" id={activeTab}>
+      <header className="topbar">
+        <Navbar activeTab={activeTab} onTabChange={setActiveTab} />
+        <PlayerSearch
+          accountId={accountId}
+          loading={loading}
+          onAccountIdChange={setAccountId}
+          onSelectAccount={handleSelectAccount}
+        />
+      </header>
+
+      {error ? (
+        <section className="surface-flat feedback-card error-card" role="alert">
+          <div className="feedback-body">
+            <h2>Unable to load player data</h2>
+            <p>{error}</p>
+            <span>
+              Check that the account ID is public on OpenDota, PostgreSQL is
+              running, and the FastAPI server is reachable.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="retry-btn"
+            onClick={() => setRefreshTick((tick) => tick + 1)}
+          >
+            Retry
+          </button>
+        </section>
+      ) : loading ? (
+        <div className="overview-stack" aria-live="polite">
+          <div className="player-banner-skeleton" aria-hidden="true">
+            <span className="skeleton-avatar" />
+            <div className="skeleton-banner-lines">
+              <span className="skeleton-value" />
+              <span className="skeleton-line" />
+            </div>
+          </div>
+          <div className="chart-skeleton" aria-hidden="true" />
+        </div>
+      ) : player ? (
+        activeTab === 'heroes' ? (
+          <Heroes
+            player={player}
+            heroes={poolHeroes}
+            mode={mode}
+            sortBy={poolSortBy}
+            windowFilter={poolWindow}
+            loading={poolLoading}
+            error={poolError}
+            onModeChange={setMode}
+            onSortChange={setPoolSortBy}
+            onWindowChange={setPoolWindow}
+            onRetry={() => setPoolRetryTick((tick) => tick + 1)}
+          />
+        ) : (
+          <Overview
+            player={player}
+            trends={trends}
+            trendGranularity={trendGranularity}
+            trendFilter={trendFilter}
+            trendsLoading={trendsLoading}
+            trendsError={trendsError}
+            heroes={heroes}
+            heroSortBy={heroSortBy}
+            heroWindow={heroWindow}
+            heroesLoading={heroesLoading}
+            heroesError={heroesError}
+            insights={insights}
+            activeAccountId={searchedId}
+            savedAccounts={savedAccounts}
+            removedAccount={removedAccount}
+            mode={mode}
+            syncing={syncing}
+            syncNotice={syncNotice}
+            onSelectAccount={handleSelectAccount}
+            onTogglePinAccount={handleTogglePinAccount}
+            onRemoveSavedAccount={handleRemoveSavedAccount}
+            onUndoRemoveAccount={handleUndoRemoveAccount}
+            onModeChange={setMode}
+            onTrendFilterChange={setTrendFilter}
+            onHeroSortChange={setHeroSortBy}
+            onHeroWindowChange={setHeroWindow}
+            onRetryTrends={() => setTrendsRetryTick((tick) => tick + 1)}
+            onRetryHeroes={() => setHeroesRetryTick((tick) => tick + 1)}
+            onSync={handleSync}
+          />
+        )
+      ) : null}
+
+      <footer className="dashboard-footer" />
+    </main>
   )
 }
 
