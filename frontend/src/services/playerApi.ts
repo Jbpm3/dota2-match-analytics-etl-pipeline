@@ -1,11 +1,17 @@
 import type {
+  ActivityCalendarDay,
   BestHero,
+  GamePaceBucket,
   HeroesResponse,
   HeroSortMetric,
   HeroStat,
   HeroWindowFilter,
   InsightItem,
+  InsightsBreakdownResponse,
+  InsightsBreakdownSummary,
+  InsightsHeroPool,
   InsightsResponse,
+  LobbySplits,
   MatchesResponse,
   MatchItem,
   MatchPartyFilter,
@@ -13,13 +19,20 @@ import type {
   MatchSideFilter,
   MatchSortMetric,
   PaceBucket,
+  PartySplitBucket,
+  PartySplits,
   PlayerProfile,
   PlayerSearchResponse,
   PlayerSearchResult,
   PlayerSummary,
+  PoolHighlightHero,
   QueueMode,
+  QueueModeSplitBucket,
+  SideSplitBucket,
   SortDirection,
+  StreakOutcomeBucket,
   SyncResponse,
+  TimeOfDayBucket,
   TrendFilter,
   TrendPoint,
   TrendsResponse,
@@ -309,6 +322,147 @@ function isMatchesResponse(value: unknown): value is MatchesResponse {
   )
 }
 
+function isInsightsBreakdownSummary(
+  value: unknown,
+): value is InsightsBreakdownSummary {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.total_matches === 'number' &&
+    typeof value.wins === 'number' &&
+    typeof value.losses === 'number' &&
+    typeof value.win_rate === 'number'
+  )
+}
+
+function isActivityCalendarDay(value: unknown): value is ActivityCalendarDay {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.date === 'string' &&
+    typeof value.matches_played === 'number' &&
+    typeof value.wins === 'number' &&
+    typeof value.losses === 'number' &&
+    isNumberOrNull(value.win_rate)
+  )
+}
+
+function isTimeOfDayBucket(value: unknown): value is TimeOfDayBucket {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.key === 'string' &&
+    typeof value.label === 'string' &&
+    typeof value.hours_label === 'string' &&
+    typeof value.matches_played === 'number' &&
+    typeof value.wins === 'number' &&
+    typeof value.losses === 'number' &&
+    isNumberOrNull(value.win_rate)
+  )
+}
+
+function isGamePaceBucket(value: unknown): value is GamePaceBucket {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.key === 'string' &&
+    typeof value.label === 'string' &&
+    typeof value.matches_played === 'number' &&
+    typeof value.wins === 'number' &&
+    typeof value.losses === 'number' &&
+    isNumberOrNull(value.win_rate) &&
+    isNumberOrNull(value.avg_duration_seconds)
+  )
+}
+
+function isSplitRecordBucket(
+  value: unknown,
+): value is SideSplitBucket | QueueModeSplitBucket | StreakOutcomeBucket {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.key === 'string' &&
+    typeof value.label === 'string' &&
+    typeof value.matches_played === 'number' &&
+    typeof value.wins === 'number' &&
+    typeof value.losses === 'number' &&
+    isNumberOrNull(value.win_rate)
+  )
+}
+
+function isPartySplitBucket(value: unknown): value is PartySplitBucket {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.matches_played === 'number' &&
+    typeof value.wins === 'number' &&
+    typeof value.losses === 'number' &&
+    isNumberOrNull(value.win_rate)
+  )
+}
+
+function isPartySplits(value: unknown): value is PartySplits {
+  if (!isRecord(value)) return false
+  return (
+    isPartySplitBucket(value.solo) &&
+    isPartySplitBucket(value.party) &&
+    typeof value.unknown_matches === 'number'
+  )
+}
+
+function isLobbySplits(value: unknown): value is LobbySplits {
+  if (!isRecord(value)) return false
+  return (
+    Array.isArray(value.side) &&
+    value.side.every(isSplitRecordBucket) &&
+    isPartySplits(value.party) &&
+    Array.isArray(value.modes) &&
+    value.modes.every(isSplitRecordBucket)
+  )
+}
+
+function isPoolHighlightHero(value: unknown): value is PoolHighlightHero {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.hero_id === 'number' &&
+    typeof value.hero_name === 'string' &&
+    isStringOrNull(value.hero_image) &&
+    isStringOrNull(value.primary_attr) &&
+    typeof value.matches_played === 'number' &&
+    typeof value.wins === 'number' &&
+    typeof value.losses === 'number' &&
+    typeof value.net_wins === 'number' &&
+    typeof value.win_rate === 'number'
+  )
+}
+
+function isInsightsHeroPool(value: unknown): value is InsightsHeroPool {
+  if (!isRecord(value)) return false
+  return (
+    Array.isArray(value.climbers) &&
+    value.climbers.every(isPoolHighlightHero) &&
+    Array.isArray(value.traps) &&
+    value.traps.every(isPoolHighlightHero)
+  )
+}
+
+function isInsightsBreakdownResponse(
+  value: unknown,
+): value is InsightsBreakdownResponse {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.account_id === 'number' &&
+    isQueueMode(value.mode) &&
+    isNumberOrNull(value.window_days) &&
+    typeof value.tz === 'string' &&
+    isInsightsBreakdownSummary(value.summary) &&
+    Array.isArray(value.activity_calendar) &&
+    value.activity_calendar.every(isActivityCalendarDay) &&
+    Array.isArray(value.time_of_day) &&
+    value.time_of_day.every(isTimeOfDayBucket) &&
+    Array.isArray(value.game_pace) &&
+    value.game_pace.every(isGamePaceBucket) &&
+    isLobbySplits(value.lobby_splits) &&
+    Array.isArray(value.streak_outcomes) &&
+    value.streak_outcomes.every(isSplitRecordBucket) &&
+    isInsightsHeroPool(value.hero_pool)
+  )
+}
+
 async function requestJson<T>(
   url: string,
   guard: (value: unknown) => value is T,
@@ -485,6 +639,30 @@ export function fetchPlayerMatches(options: {
   return requestJson(
     `/api/players/${options.accountId}/matches?${params.toString()}`,
     isMatchesResponse,
+    { signal: options.signal },
+  )
+}
+
+export function fetchPlayerInsightsBreakdown(options: {
+  accountId: string
+  mode: QueueMode
+  window: HeroWindowFilter
+  tz: string
+  signal?: AbortSignal
+}): Promise<InsightsBreakdownResponse> {
+  const params = new URLSearchParams({
+    mode: options.mode,
+    tz: options.tz,
+  })
+  if (options.window.kind === 'all') {
+    params.set('all_time', 'true')
+  } else {
+    params.set('days', String(options.window.days))
+  }
+
+  return requestJson(
+    `/api/players/${options.accountId}/insights/breakdown?${params.toString()}`,
+    isInsightsBreakdownResponse,
     { signal: options.signal },
   )
 }

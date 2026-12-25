@@ -19,6 +19,8 @@ export const HERO_SORT_OPTIONS: readonly {
 
 export const PRESET_HERO_WINDOWS = [7, 14, 30, 90] as const
 
+export const PRESET_INSIGHTS_WINDOWS = [7, 30, 90, 180, 365] as const
+
 export function isHeroSortMetric(value: string | null): value is HeroSortMetric {
   return HERO_SORT_OPTIONS.some((option) => option.value === value)
 }
@@ -26,10 +28,11 @@ export function isHeroSortMetric(value: string | null): value is HeroSortMetric 
 export function getWindowSelectValue(
   filter: HeroWindowFilter,
   customOpen: boolean,
+  presets: readonly number[] = PRESET_HERO_WINDOWS,
 ): string {
   if (customOpen) return 'custom'
   if (filter.kind === 'all') return 'all'
-  if (PRESET_HERO_WINDOWS.some((days) => days === filter.days)) {
+  if (presets.some((days) => days === filter.days)) {
     return String(filter.days)
   }
   return 'custom'

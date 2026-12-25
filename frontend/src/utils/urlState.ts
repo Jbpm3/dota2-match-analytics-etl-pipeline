@@ -3,6 +3,7 @@ import type {
   AttributeFilter,
   HeroSortMetric,
   HeroWindowFilter,
+  InsightsTzMode,
   MatchPartyFilter,
   MatchResultFilter,
   MatchSideFilter,
@@ -31,6 +32,8 @@ export type InitialUrlState = {
   matchSortBy: MatchSortMetric
   matchSortDir: SortDirection
   matchOffset: number
+  insightsWindow: HeroWindowFilter
+  insightsTzMode: InsightsTzMode
 }
 
 function isQueueMode(value: string | null): value is QueueMode {
@@ -43,7 +46,16 @@ function isQueueMode(value: string | null): value is QueueMode {
 }
 
 function isAppTab(value: string | null): value is AppTab {
-  return value === 'overview' || value === 'heroes' || value === 'matches'
+  return (
+    value === 'overview' ||
+    value === 'heroes' ||
+    value === 'matches' ||
+    value === 'insights'
+  )
+}
+
+function isInsightsTzMode(value: string | null): value is InsightsTzMode {
+  return value === 'local' || value === 'utc'
 }
 
 function isAttributeFilter(value: string | null): value is AttributeFilter {
@@ -195,6 +207,11 @@ export function readInitialUrlState(
       ? rawMatchOffset
       : 0
 
+  const rawInsightsTz = params.get('i_tz')
+  const insightsTzMode: InsightsTzMode = isInsightsTzMode(rawInsightsTz)
+    ? rawInsightsTz
+    : 'local'
+
   return {
     tab,
     accountId,
@@ -213,6 +230,8 @@ export function readInitialUrlState(
     matchSortBy,
     matchSortDir,
     matchOffset,
+    insightsWindow: parseWindowParam(params.get('i_days')),
+    insightsTzMode,
   }
 }
 
@@ -234,6 +253,8 @@ export function buildUrlSearchParams(state: {
   matchSortBy: MatchSortMetric
   matchSortDir: SortDirection
   matchOffset: number
+  insightsWindow: HeroWindowFilter
+  insightsTzMode: InsightsTzMode
 }): URLSearchParams {
   const params = new URLSearchParams()
   if (state.activeTab !== 'overview') {
@@ -294,6 +315,15 @@ export function buildUrlSearchParams(state: {
     }
     if (state.matchOffset > 0) {
       params.set('m_offset', String(state.matchOffset))
+    }
+  } else if (state.activeTab === 'insights') {
+    if (state.insightsWindow.kind === 'all') {
+      params.set('i_days', 'all')
+    } else if (state.insightsWindow.days !== 90) {
+      params.set('i_days', String(state.insightsWindow.days))
+    }
+    if (state.insightsTzMode !== 'local') {
+      params.set('i_tz', state.insightsTzMode)
     }
   }
   return params

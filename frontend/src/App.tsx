@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import Navbar from './components/layout/Navbar'
 import PlayerSearch from './components/layout/PlayerSearch'
 import Heroes from './pages/Heroes'
+import Insights from './pages/Insights'
 import Matches from './pages/Matches'
 import Overview from './pages/Overview'
 import {
   fetchPlayerHeroes,
   fetchPlayerInsights,
+  fetchPlayerInsightsBreakdown,
   fetchPlayerMatches,
   fetchPlayerSummary,
   fetchPlayerTrends,
@@ -19,6 +21,8 @@ import type {
   HeroStat,
   HeroWindowFilter,
   InsightItem,
+  InsightsBreakdownResponse,
+  InsightsTzMode,
   MatchItem,
   MatchPartyFilter,
   MatchResultFilter,
@@ -149,10 +153,23 @@ function App() {
     initialState.matchOffset,
   )
 
+  // Dedicated Insights tab state
+  const [insightsWindow, setInsightsWindow] = useState<HeroWindowFilter>(
+    initialState.insightsWindow,
+  )
+  const [insightsTzMode, setInsightsTzMode] = useState<InsightsTzMode>(
+    initialState.insightsTzMode,
+  )
+  const [localTz] = useState<string>(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  )
+
   const [refreshTick, setRefreshTick] = useState(0)
   const [trendsRetryTick, setTrendsRetryTick] = useState(0)
   const [heroesRetryTick, setHeroesRetryTick] = useState(0)
   const [insightsRetryTick, setInsightsRetryTick] = useState(0)
+  const [insightsBreakdownRetryTick, setInsightsBreakdownRetryTick] =
+    useState(0)
   const [poolRetryTick, setPoolRetryTick] = useState(0)
   const [matchesRetryTick, setMatchesRetryTick] = useState(0)
 
@@ -163,6 +180,8 @@ function App() {
   const [matches, setMatches] = useState<MatchItem[]>([])
   const [matchesTotal, setMatchesTotal] = useState(0)
   const [insights, setInsights] = useState<InsightItem[]>([])
+  const [insightsBreakdown, setInsightsBreakdown] =
+    useState<InsightsBreakdownResponse | null>(null)
   const [trends, setTrends] = useState<TrendPoint[]>([])
   const [trendGranularity, setTrendGranularity] = useState<'day' | 'week'>(
     'week',
@@ -175,6 +194,10 @@ function App() {
   const [heroesError, setHeroesError] = useState<string | null>(null)
   const [insightsLoading, setInsightsLoading] = useState(true)
   const [insightsError, setInsightsError] = useState<string | null>(null)
+  const [insightsBreakdownLoading, setInsightsBreakdownLoading] = useState(true)
+  const [insightsBreakdownError, setInsightsBreakdownError] = useState<
+    string | null
+  >(null)
   const [poolLoading, setPoolLoading] = useState(true)
   const [poolError, setPoolError] = useState<string | null>(null)
   const [matchHeroOptionsError, setMatchHeroOptionsError] = useState<
@@ -218,6 +241,8 @@ function App() {
       matchSortBy,
       matchSortDir,
       matchOffset,
+      insightsWindow,
+      insightsTzMode,
     })
     const nextUrl = `${window.location.pathname}?${params.toString()}`
     const currentUrl = `${window.location.pathname}${window.location.search}`
@@ -242,6 +267,8 @@ function App() {
     matchSortBy,
     matchSortDir,
     matchOffset,
+    insightsWindow,
+    insightsTzMode,
   ])
 
   useEffect(() => {
@@ -265,6 +292,8 @@ function App() {
       setMatchSortBy(next.matchSortBy)
       setMatchSortDir(next.matchSortDir)
       setMatchOffset(next.matchOffset)
+      setInsightsWindow(next.insightsWindow)
+      setInsightsTzMode(next.insightsTzMode)
     }
 
     window.addEventListener('popstate', handlePopState)
@@ -554,6 +583,53 @@ function App() {
   ])
 
   useEffect(() => {
+    if (activeTab !== 'insights') return
+    const controller = new AbortController()
+    const resolvedTz = insightsTzMode === 'utc' ? 'UTC' : localTz
+
+    async function loadInsightsBreakdown() {
+      setInsightsBreakdownLoading(true)
+      setInsightsBreakdownError(null)
+      try {
+        const data = await fetchPlayerInsightsBreakdown({
+          accountId: searchedId,
+          mode,
+          window: insightsWindow,
+          tz: resolvedTz,
+          signal: controller.signal,
+        })
+        setInsightsBreakdown(data)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return
+        }
+        setInsightsBreakdown(null)
+        setInsightsBreakdownError(
+          err instanceof Error
+            ? err.message
+            : `Failed to fetch insights breakdown for account ${searchedId}.`,
+        )
+      } finally {
+        if (!controller.signal.aborted) {
+          setInsightsBreakdownLoading(false)
+        }
+      }
+    }
+
+    void loadInsightsBreakdown()
+    return () => controller.abort()
+  }, [
+    activeTab,
+    searchedId,
+    mode,
+    insightsWindow,
+    insightsTzMode,
+    localTz,
+    refreshTick,
+    insightsBreakdownRetryTick,
+  ])
+
+  useEffect(() => {
     if (activeTab !== 'overview') return
     const controller = new AbortController()
 
@@ -613,6 +689,8 @@ function App() {
       matchSortBy,
       matchSortDir,
       matchOffset: nextOffset,
+      insightsWindow,
+      insightsTzMode,
     })
     const nextUrl = `${window.location.pathname}?${params.toString()}`
     const currentUrl = `${window.location.pathname}${window.location.search}`
@@ -843,6 +921,46 @@ function App() {
               </div>
             </div>
           </div>
+        ) : activeTab === 'insights' ? (
+          <div className="overview-stack" aria-live="polite">
+            <div className="heroes-header-skeleton" aria-hidden="true">
+              <div className="skeleton-identity-group">
+                <span className="skeleton-mini-avatar" />
+                <div className="skeleton-banner-lines">
+                  <span className="skeleton-value" />
+                  <span className="skeleton-line" style={{ width: 170 }} />
+                </div>
+              </div>
+              <span className="skeleton-chip-group" />
+            </div>
+            <div className="heroes-filter-skeleton" aria-hidden="true">
+              <span className="skeleton-line" style={{ width: 260, height: 30 }} />
+            </div>
+            <div className="heroes-loading-skeleton" aria-hidden="true">
+              <span className="skeleton-line" style={{ width: 140, height: 16 }} />
+              <span className="skeleton-line" style={{ width: '100%', height: 76 }} />
+            </div>
+            <div className="dotabuff-grid" aria-hidden="true">
+              <div className="heroes-loading-skeleton">
+                {[1, 2, 3, 4].map((row) => (
+                  <span
+                    key={row}
+                    className="skeleton-line"
+                    style={{ width: '100%', height: 32 }}
+                  />
+                ))}
+              </div>
+              <div className="heroes-loading-skeleton">
+                {[1, 2, 3].map((row) => (
+                  <span
+                    key={row}
+                    className="skeleton-line"
+                    style={{ width: '100%', height: 32 }}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
         ) : (
           <div className="overview-stack" aria-live="polite">
             <div className="player-banner-skeleton" aria-hidden="true">
@@ -963,6 +1081,24 @@ function App() {
             onOffsetChange={setMatchOffset}
             onResetFilters={handleResetMatchFilters}
             onRetry={() => setMatchesRetryTick((tick) => tick + 1)}
+            onSync={handleSync}
+          />
+        ) : activeTab === 'insights' ? (
+          <Insights
+            player={player}
+            breakdown={insightsBreakdown}
+            mode={mode}
+            windowFilter={insightsWindow}
+            tzMode={insightsTzMode}
+            localTz={localTz}
+            loading={insightsBreakdownLoading}
+            error={insightsBreakdownError}
+            syncing={syncing}
+            onModeChange={handleModeChange}
+            onWindowChange={setInsightsWindow}
+            onTzModeChange={setInsightsTzMode}
+            onInspectHeroMatches={handleInspectHeroMatches}
+            onRetry={() => setInsightsBreakdownRetryTick((tick) => tick + 1)}
             onSync={handleSync}
           />
         ) : (

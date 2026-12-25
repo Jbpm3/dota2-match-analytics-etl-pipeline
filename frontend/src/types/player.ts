@@ -1,4 +1,4 @@
-export type AppTab = 'overview' | 'heroes' | 'matches'
+export type AppTab = 'overview' | 'heroes' | 'matches' | 'insights'
 
 export type AttributeFilter = 'all' | 'str' | 'agi' | 'int' | 'uni'
 
@@ -202,6 +202,120 @@ export type MatchesResponse = {
   offset: number
   total: number
   matches: MatchItem[]
+}
+
+export type InsightsTzMode = 'local' | 'utc'
+
+export type InsightsBreakdownSummary = {
+  total_matches: number
+  wins: number
+  losses: number
+  win_rate: number
+}
+
+export type ActivityCalendarDay = {
+  date: string
+  matches_played: number
+  wins: number
+  losses: number
+  win_rate: number | null
+}
+
+export type TimeOfDayBucket = {
+  key: string
+  label: string
+  hours_label: string
+  matches_played: number
+  wins: number
+  losses: number
+  win_rate: number | null
+}
+
+export type GamePaceBucket = {
+  key: string
+  label: string
+  matches_played: number
+  wins: number
+  losses: number
+  win_rate: number | null
+  avg_duration_seconds: number | null
+}
+
+export type SideSplitBucket = {
+  key: string
+  label: string
+  matches_played: number
+  wins: number
+  losses: number
+  win_rate: number | null
+}
+
+export type PartySplitBucket = {
+  matches_played: number
+  wins: number
+  losses: number
+  win_rate: number | null
+}
+
+export type PartySplits = {
+  solo: PartySplitBucket
+  party: PartySplitBucket
+  unknown_matches: number
+}
+
+export type QueueModeSplitBucket = {
+  key: string
+  label: string
+  matches_played: number
+  wins: number
+  losses: number
+  win_rate: number | null
+}
+
+export type LobbySplits = {
+  side: SideSplitBucket[]
+  party: PartySplits
+  modes: QueueModeSplitBucket[]
+}
+
+export type StreakOutcomeBucket = {
+  key: string
+  label: string
+  matches_played: number
+  wins: number
+  losses: number
+  win_rate: number | null
+}
+
+export type PoolHighlightHero = {
+  hero_id: number
+  hero_name: string
+  hero_image: string | null
+  primary_attr: string | null
+  matches_played: number
+  wins: number
+  losses: number
+  net_wins: number
+  win_rate: number
+}
+
+export type InsightsHeroPool = {
+  climbers: PoolHighlightHero[]
+  traps: PoolHighlightHero[]
+}
+
+export type InsightsBreakdownResponse = {
+  account_id: number
+  mode: QueueMode
+  window_days: number | null
+  tz: string
+  summary: InsightsBreakdownSummary
+  activity_calendar: ActivityCalendarDay[]
+  time_of_day: TimeOfDayBucket[]
+  game_pace: GamePaceBucket[]
+  lobby_splits: LobbySplits
+  streak_outcomes: StreakOutcomeBucket[]
+  hero_pool: InsightsHeroPool
 }
 
 export type TrendFilter =

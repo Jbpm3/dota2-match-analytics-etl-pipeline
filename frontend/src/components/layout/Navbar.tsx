@@ -32,13 +32,14 @@ function Navbar({ activeTab, onTabChange }: NavbarProps) {
       >
         Matches
       </button>
-      <span
-        className="navbar-link navbar-link-disabled"
-        aria-disabled="true"
-        title="Coming soon"
+      <button
+        type="button"
+        className={`navbar-link${activeTab === 'insights' ? ' active' : ''}`}
+        aria-current={activeTab === 'insights' ? 'page' : undefined}
+        onClick={() => onTabChange('insights')}
       >
         Insights
-      </span>
+      </button>
     </nav>
   )
 }
