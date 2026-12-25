@@ -222,7 +222,7 @@ export type ActivityCalendarDay = {
 }
 
 export type TimeOfDayBucket = {
-  key: string
+  key: 'morning' | 'afternoon' | 'evening' | 'late_night'
   label: string
   hours_label: string
   matches_played: number
@@ -232,7 +232,7 @@ export type TimeOfDayBucket = {
 }
 
 export type GamePaceBucket = {
-  key: string
+  key: 'fast' | 'mid' | 'late'
   label: string
   matches_played: number
   wins: number

@@ -38,6 +38,11 @@ import type {
   TrendsResponse,
 } from '../types/player'
 
+const API_BASE_URL =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)
+    ?.trim()
+    .replace(/\/+$/, '') ?? ''
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -347,8 +352,13 @@ function isActivityCalendarDay(value: unknown): value is ActivityCalendarDay {
 
 function isTimeOfDayBucket(value: unknown): value is TimeOfDayBucket {
   if (!isRecord(value)) return false
+  const keyValid =
+    value.key === 'morning' ||
+    value.key === 'afternoon' ||
+    value.key === 'evening' ||
+    value.key === 'late_night'
   return (
-    typeof value.key === 'string' &&
+    keyValid &&
     typeof value.label === 'string' &&
     typeof value.hours_label === 'string' &&
     typeof value.matches_played === 'number' &&
@@ -360,8 +370,10 @@ function isTimeOfDayBucket(value: unknown): value is TimeOfDayBucket {
 
 function isGamePaceBucket(value: unknown): value is GamePaceBucket {
   if (!isRecord(value)) return false
+  const keyValid =
+    value.key === 'fast' || value.key === 'mid' || value.key === 'late'
   return (
-    typeof value.key === 'string' &&
+    keyValid &&
     typeof value.label === 'string' &&
     typeof value.matches_played === 'number' &&
     typeof value.wins === 'number' &&
@@ -464,11 +476,11 @@ function isInsightsBreakdownResponse(
 }
 
 async function requestJson<T>(
-  url: string,
+  path: string,
   guard: (value: unknown) => value is T,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(url, init)
+  const response = await fetch(`${API_BASE_URL}${path}`, init)
 
   if (!response.ok) {
     let detail = `The API returned an error (${response.status}).`

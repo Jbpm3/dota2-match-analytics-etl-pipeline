@@ -160,9 +160,13 @@ function App() {
   const [insightsTzMode, setInsightsTzMode] = useState<InsightsTzMode>(
     initialState.insightsTzMode,
   )
-  const [localTz] = useState<string>(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-  )
+  const [localTz] = useState<string>(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+    } catch {
+      return 'UTC'
+    }
+  })
 
   const [refreshTick, setRefreshTick] = useState(0)
   const [trendsRetryTick, setTrendsRetryTick] = useState(0)
@@ -603,6 +607,37 @@ function App() {
         if (err instanceof Error && err.name === 'AbortError') {
           return
         }
+        if (
+          resolvedTz !== 'UTC' &&
+          err instanceof Error &&
+          err.message.toLowerCase().includes('unknown iana timezone')
+        ) {
+          try {
+            const fallbackData = await fetchPlayerInsightsBreakdown({
+              accountId: searchedId,
+              mode,
+              window: insightsWindow,
+              tz: 'UTC',
+              signal: controller.signal,
+            })
+            setInsightsBreakdown(fallbackData)
+            return
+          } catch (fallbackErr) {
+            if (
+              fallbackErr instanceof Error &&
+              fallbackErr.name === 'AbortError'
+            ) {
+              return
+            }
+            setInsightsBreakdown(null)
+            setInsightsBreakdownError(
+              fallbackErr instanceof Error
+                ? fallbackErr.message
+                : `Failed to fetch insights breakdown for account ${searchedId}.`,
+            )
+            return
+          }
+        }
         setInsightsBreakdown(null)
         setInsightsBreakdownError(
           err instanceof Error
@@ -940,7 +975,7 @@ function App() {
               <span className="skeleton-line" style={{ width: 140, height: 16 }} />
               <span className="skeleton-line" style={{ width: '100%', height: 76 }} />
             </div>
-            <div className="dotabuff-grid" aria-hidden="true">
+            <div className="insights-two-col" aria-hidden="true">
               <div className="heroes-loading-skeleton">
                 {[1, 2, 3, 4].map((row) => (
                   <span
@@ -956,6 +991,46 @@ function App() {
                     key={row}
                     className="skeleton-line"
                     style={{ width: '100%', height: 32 }}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="insights-two-col" aria-hidden="true">
+              <div className="heroes-loading-skeleton">
+                {[1, 2, 3, 4, 5].map((row) => (
+                  <span
+                    key={row}
+                    className="skeleton-line"
+                    style={{ width: '100%', height: 30 }}
+                  />
+                ))}
+              </div>
+              <div className="heroes-loading-skeleton">
+                {[1, 2, 3, 4].map((row) => (
+                  <span
+                    key={row}
+                    className="skeleton-line"
+                    style={{ width: '100%', height: 30 }}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="insights-two-col" aria-hidden="true">
+              <div className="heroes-loading-skeleton">
+                {[1, 2, 3].map((row) => (
+                  <span
+                    key={row}
+                    className="skeleton-line"
+                    style={{ width: '100%', height: 34 }}
+                  />
+                ))}
+              </div>
+              <div className="heroes-loading-skeleton">
+                {[1, 2, 3].map((row) => (
+                  <span
+                    key={row}
+                    className="skeleton-line"
+                    style={{ width: '100%', height: 34 }}
                   />
                 ))}
               </div>

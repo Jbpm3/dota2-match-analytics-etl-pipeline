@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import PrivateProfileNotice from '../components/dashboard/PrivateProfileNotice'
 import type {
   ActivityCalendarDay,
@@ -276,6 +276,8 @@ function Insights({
     {},
   )
   const [activeDayDate, setActiveDayDate] = useState<string | null>(null)
+  const calendarGridRef = useRef<HTMLDivElement | null>(null)
+  const dayButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
 
   const customError =
     customErrorState?.accountId === player.account_id
@@ -341,6 +343,51 @@ function Insights({
     (activeDayDate
       ? calendar.find((day) => day.date === activeDayDate)
       : null) ?? defaultCalendarDay
+
+  function getCalendarColumnCount(): number {
+    const gridEl = calendarGridRef.current
+    if (gridEl) {
+      const tracks = window
+        .getComputedStyle(gridEl)
+        .gridTemplateColumns.trim()
+        .split(/\s+/)
+        .filter(Boolean).length
+      if (tracks > 0) return tracks
+    }
+    return window.matchMedia('(max-width: 640px)').matches ? 7 : 18
+  }
+
+  function handleCalendarKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    if (calendar.length === 0) return
+    const cols = getCalendarColumnCount()
+    let targetIndex: number | null = null
+
+    if (event.key === 'ArrowRight') {
+      targetIndex = index + 1
+    } else if (event.key === 'ArrowLeft') {
+      targetIndex = index - 1
+    } else if (event.key === 'ArrowDown') {
+      targetIndex = index + cols
+    } else if (event.key === 'ArrowUp') {
+      targetIndex = index - cols
+    } else if (event.key === 'Home') {
+      targetIndex = 0
+    } else if (event.key === 'End') {
+      targetIndex = calendar.length - 1
+    }
+
+    if (targetIndex === null) return
+    event.preventDefault()
+
+    const clamped = Math.max(0, Math.min(calendar.length - 1, targetIndex))
+    const targetDay = calendar[clamped]
+    if (!targetDay) return
+    setActiveDayDate(targetDay.date)
+    dayButtonRefs.current[targetDay.date]?.focus()
+  }
 
   const maxTimeMatches = (breakdown?.time_of_day ?? []).reduce(
     (maxVal, row) => Math.max(maxVal, row.matches_played),
@@ -550,7 +597,7 @@ function Insights({
             <span className="skeleton-line" style={{ width: 140, height: 16 }} />
             <span className="skeleton-line" style={{ width: '100%', height: 76 }} />
           </div>
-          <div className="dotabuff-grid" aria-hidden="true">
+          <div className="insights-two-col" aria-hidden="true">
             <div className="heroes-loading-skeleton">
               {[1, 2, 3, 4].map((row) => (
                 <span
@@ -566,6 +613,46 @@ function Insights({
                   key={row}
                   className="skeleton-line"
                   style={{ width: '100%', height: 32 }}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="insights-two-col" aria-hidden="true">
+            <div className="heroes-loading-skeleton">
+              {[1, 2, 3, 4, 5].map((row) => (
+                <span
+                  key={row}
+                  className="skeleton-line"
+                  style={{ width: '100%', height: 30 }}
+                />
+              ))}
+            </div>
+            <div className="heroes-loading-skeleton">
+              {[1, 2, 3, 4].map((row) => (
+                <span
+                  key={row}
+                  className="skeleton-line"
+                  style={{ width: '100%', height: 30 }}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="insights-two-col" aria-hidden="true">
+            <div className="heroes-loading-skeleton">
+              {[1, 2, 3].map((row) => (
+                <span
+                  key={row}
+                  className="skeleton-line"
+                  style={{ width: '100%', height: 34 }}
+                />
+              ))}
+            </div>
+            <div className="heroes-loading-skeleton">
+              {[1, 2, 3].map((row) => (
+                <span
+                  key={row}
+                  className="skeleton-line"
+                  style={{ width: '100%', height: 34 }}
                 />
               ))}
             </div>
@@ -605,8 +692,8 @@ function Insights({
                 </div>
               ) : (
                 <>
-                  <div className="calendar-grid">
-                    {calendar.map((day) => {
+                  <div className="calendar-grid" ref={calendarGridRef}>
+                    {calendar.map((day, index) => {
                       const isZero =
                         day.matches_played === 0 || day.win_rate === null
                       const isWin = !isZero && (day.win_rate ?? 0) >= 50
@@ -622,13 +709,24 @@ function Insights({
                       return (
                         <button
                           key={day.date}
+                          ref={(node) => {
+                            if (node) {
+                              dayButtonRefs.current[day.date] = node
+                            } else {
+                              delete dayButtonRefs.current[day.date]
+                            }
+                          }}
                           type="button"
+                          tabIndex={isSelected ? 0 : -1}
                           className={`calendar-day-btn${stateClass}${isSelected ? ' selected' : ''}`}
                           aria-label={formatDayReadout(day)}
                           aria-pressed={isSelected}
                           onMouseEnter={() => setActiveDayDate(day.date)}
                           onFocus={() => setActiveDayDate(day.date)}
                           onClick={() => setActiveDayDate(day.date)}
+                          onKeyDown={(event) =>
+                            handleCalendarKeyDown(event, index)
+                          }
                         />
                       )
                     })}
@@ -644,10 +742,17 @@ function Insights({
                     </span>
                     <span className="calendar-legend-item">
                       <span
-                        className="calendar-swatch win"
+                        className="calendar-swatch win vol-low"
                         aria-hidden="true"
                       />
-                      50%+ win day
+                      50%+ win (1–2g)
+                    </span>
+                    <span className="calendar-legend-item">
+                      <span
+                        className="calendar-swatch win vol-high"
+                        aria-hidden="true"
+                      />
+                      50%+ win (3+g)
                     </span>
                     <span className="calendar-legend-item">
                       <span

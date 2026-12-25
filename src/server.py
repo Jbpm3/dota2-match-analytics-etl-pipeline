@@ -1,17 +1,19 @@
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 import logging
+import os
 import threading
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import FastAPI, HTTPException, Path, Query
+from fastapi.middleware.cors import CORSMiddleware
 import psycopg
 from pydantic import BaseModel
 import requests
 
 from api import fetch_all_matches, fetch_player_profile, search_players
-from database import close_pool, ensure_schema
+from database import close_pool, ensure_schema, get_connection
 from heroes import sync_heroes_if_stale
 from load import load_matches, upsert_player_profile
 from queries import (
@@ -68,6 +70,20 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Dota Analytics API", lifespan=lifespan)
+
+_cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 
 class PlayerProfileResponse(BaseModel):
@@ -403,6 +419,18 @@ def _ensure_player_synced(account_id: int) -> None:
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+
+@app.get("/health/ready")
+def readiness_check():
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                cur.fetchone()
+        return {"status": "ready"}
+    except Exception as exc:
+        _raise_upstream_error(exc)
 
 
 @app.get("/api/players/search", response_model=PlayerSearchResponse)

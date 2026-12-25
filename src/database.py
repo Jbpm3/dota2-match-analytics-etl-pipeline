@@ -54,6 +54,10 @@ def _acquire_connection() -> psycopg.Connection:
             continue
         return conn
 
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if database_url:
+        return psycopg.connect(database_url)
+
     kwargs = _get_connection_kwargs()
     return psycopg.connect(**kwargs)
 
