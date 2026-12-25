@@ -228,11 +228,18 @@ function Matches({
   const sortedHeroOptions = [...heroOptions].sort((a, b) =>
     a.hero_name.localeCompare(b.hero_name),
   )
+  const hasSelectedHeroOption =
+    heroId === null ||
+    sortedHeroOptions.some((hero) => hero.hero_id === heroId)
 
+  const isOutOfRange = total > 0 && matches.length === 0 && offset >= total
   const pageFrom = total > 0 && matches.length > 0 ? offset + 1 : 0
   const pageTo = matches.length > 0 ? offset + matches.length : 0
   const canPrev = offset > 0 && !loading
-  const canNext = offset + limit < total && !loading
+  const canNext = !isOutOfRange && offset + limit < total && !loading
+  const prevOffset = isOutOfRange
+    ? Math.max(0, Math.floor((total - 1) / limit) * limit)
+    : Math.max(0, offset - limit)
 
   function handleWindowSelect(value: string) {
     setCustomError(null)
@@ -426,6 +433,9 @@ function Matches({
             }}
           >
             <option value="all">All heroes</option>
+            {!hasSelectedHeroOption && heroId !== null && (
+              <option value={String(heroId)}>Hero #{heroId}</option>
+            )}
             {sortedHeroOptions.map((hero) => (
               <option key={hero.hero_id} value={String(hero.hero_id)}>
                 {hero.hero_name} ({hero.matches_played})
@@ -515,6 +525,23 @@ function Matches({
             <button type="button" className="retry-btn" onClick={onRetry}>
               Retry
             </button>
+          </div>
+        ) : isOutOfRange ? (
+          <div className="empty-panel-state">
+            <p>Page out of range</p>
+            <span>
+              Offset {offset} is past the end of {total} matching{' '}
+              {total === 1 ? 'match' : 'matches'}.
+            </span>
+            <div className="empty-panel-action">
+              <button
+                type="button"
+                className="retry-btn"
+                onClick={() => onOffsetChange(0)}
+              >
+                First page
+              </button>
+            </div>
           </div>
         ) : matches.length === 0 ? (
           <div className="empty-panel-state">
@@ -654,61 +681,73 @@ function Matches({
                       (match.assists ?? 0)
                     : 0
 
+                  const isHeroFiltered = heroId === match.hero_id
+
                   return (
                     <tr key={match.match_id} className="hero-table-row">
                       <td className="hero-cell-name">
                         <div className="hero-identity">
-                          <div
-                            className="hero-row-portrait"
-                            title={`${match.hero_name} (${attr.label})`}
+                          <button
+                            type="button"
+                            className={`hero-drilldown-btn${isHeroFiltered ? ' active' : ''}`}
+                            aria-label={`Filter matches by ${match.hero_name}`}
+                            aria-pressed={isHeroFiltered}
+                            onClick={() =>
+                              onHeroIdChange(
+                                isHeroFiltered ? null : match.hero_id,
+                              )
+                            }
                           >
                             <span
-                              className="hero-attr-strip"
-                              style={{ backgroundColor: attr.color }}
-                              aria-hidden="true"
-                            />
-                            {showImage && match.hero_image ? (
-                              <img
-                                src={match.hero_image}
-                                alt={match.hero_name}
-                                width={46}
-                                height={26}
-                                loading="lazy"
-                                onError={() =>
-                                  setFailedHeroImgs((prev) => ({
-                                    ...prev,
-                                    [match.hero_id]: true,
-                                  }))
-                                }
-                              />
-                            ) : (
+                              className="hero-row-portrait"
+                              title={`${match.hero_name} (${attr.label})`}
+                            >
                               <span
-                                className="hero-row-abbr mono-num"
-                                style={{ color: attr.color }}
-                              >
-                                {getHeroAbbr(match.hero_name)}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="hero-name-stack">
+                                className="hero-attr-strip"
+                                style={{ backgroundColor: attr.color }}
+                                aria-hidden="true"
+                              />
+                              {showImage && match.hero_image ? (
+                                <img
+                                  src={match.hero_image}
+                                  alt=""
+                                  width={46}
+                                  height={26}
+                                  loading="lazy"
+                                  onError={() =>
+                                    setFailedHeroImgs((prev) => ({
+                                      ...prev,
+                                      [match.hero_id]: true,
+                                    }))
+                                  }
+                                />
+                              ) : (
+                                <span
+                                  className="hero-row-abbr mono-num"
+                                  style={{ color: attr.color }}
+                                >
+                                  {getHeroAbbr(match.hero_name)}
+                                </span>
+                              )}
+                            </span>
                             <span className="hero-row-name">
                               {match.hero_name}
                             </span>
-                            <span className="hero-row-sub mono-num">
-                              <span style={{ color: attr.color }}>
-                                {attr.code}
-                              </span>
-                              <a
-                                href={`https://www.opendota.com/matches/${match.match_id}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="match-id-link"
-                              >
-                                #{match.match_id}
-                              </a>
+                          </button>
+
+                          <span className="hero-row-sub mono-num">
+                            <span style={{ color: attr.color }}>
+                              {attr.code}
                             </span>
-                          </div>
+                            <a
+                              href={`https://www.opendota.com/matches/${match.match_id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="match-id-link"
+                            >
+                              #{match.match_id}
+                            </a>
+                          </span>
                         </div>
                       </td>
 
@@ -838,14 +877,16 @@ function Matches({
         {!loading && !error && total > 0 && (
           <div className="pagination-bar" aria-label="Match history pagination">
             <span className="mono-num">
-              Showing {pageFrom}–{pageTo} of {total} matches
+              {isOutOfRange
+                ? `Page out of range (${total} ${total === 1 ? 'match' : 'matches'})`
+                : `Showing ${pageFrom}–${pageTo} of ${total} matches`}
             </span>
             <div className="pagination-actions">
               <button
                 type="button"
                 className="page-btn"
                 disabled={!canPrev}
-                onClick={() => onOffsetChange(Math.max(0, offset - limit))}
+                onClick={() => onOffsetChange(prevOffset)}
               >
                 <ChevronIcon direction="prev" />
                 Previous

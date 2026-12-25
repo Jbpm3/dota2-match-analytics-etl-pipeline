@@ -55,6 +55,7 @@ type HeroesProps = {
   onAttrFilterChange: (attr: AttributeFilter) => void
   onMinGamesOnlyChange: (value: boolean) => void
   onHeroSearchChange: (value: string) => void
+  onInspectHeroMatches: (heroId: number) => void
   onRetry: () => void
 }
 
@@ -105,6 +106,7 @@ function Heroes({
   onAttrFilterChange,
   onMinGamesOnlyChange,
   onHeroSearchChange,
+  onInspectHeroMatches,
   onRetry,
 }: HeroesProps) {
   const [customOpen, setCustomOpen] = useState(false)
@@ -603,57 +605,60 @@ function Heroes({
                     <tr key={hero.hero_id} className="hero-table-row">
                       <td className="hero-cell-name">
                         <div className="hero-identity">
-                          <div
-                            className="hero-row-portrait"
-                            title={`${hero.hero_name} (${attr.label})`}
+                          <button
+                            type="button"
+                            className="hero-drilldown-btn"
+                            aria-label={`View matches on ${hero.hero_name}`}
+                            onClick={() => onInspectHeroMatches(hero.hero_id)}
                           >
                             <span
-                              className="hero-attr-strip"
-                              style={{ backgroundColor: attr.color }}
-                              aria-hidden="true"
-                            />
-                            {showImage && hero.hero_image ? (
-                              <img
-                                src={hero.hero_image}
-                                alt={hero.hero_name}
-                                width={46}
-                                height={26}
-                                loading="lazy"
-                                onError={() =>
-                                  setFailedHeroImgs((prev) => ({
-                                    ...prev,
-                                    [hero.hero_id]: true,
-                                  }))
-                                }
-                              />
-                            ) : (
+                              className="hero-row-portrait"
+                              title={`${hero.hero_name} (${attr.label})`}
+                            >
                               <span
-                                className="hero-row-abbr mono-num"
-                                style={{ color: attr.color }}
-                              >
-                                {getHeroAbbr(hero.hero_name)}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="hero-name-stack">
+                                className="hero-attr-strip"
+                                style={{ backgroundColor: attr.color }}
+                                aria-hidden="true"
+                              />
+                              {showImage && hero.hero_image ? (
+                                <img
+                                  src={hero.hero_image}
+                                  alt=""
+                                  width={46}
+                                  height={26}
+                                  loading="lazy"
+                                  onError={() =>
+                                    setFailedHeroImgs((prev) => ({
+                                      ...prev,
+                                      [hero.hero_id]: true,
+                                    }))
+                                  }
+                                />
+                              ) : (
+                                <span
+                                  className="hero-row-abbr mono-num"
+                                  style={{ color: attr.color }}
+                                >
+                                  {getHeroAbbr(hero.hero_name)}
+                                </span>
+                              )}
+                            </span>
                             <span className="hero-row-name">
                               {hero.hero_name}
                             </span>
-                            <span className="hero-row-sub mono-num">
-                              <span style={{ color: attr.color }}>
-                                {attr.code}
-                              </span>
-                              {!hero.qualified && (
-                                <span className="low-sample-note">
-                                  (&lt;3g)
-                                </span>
-                              )}
-                              {isTrap && (
-                                <span className="trap-hero-note">Trap</span>
-                              )}
+                          </button>
+
+                          <span className="hero-row-sub mono-num">
+                            <span style={{ color: attr.color }}>
+                              {attr.code}
                             </span>
-                          </div>
+                            {!hero.qualified && (
+                              <span className="low-sample-note">(&lt;3g)</span>
+                            )}
+                            {isTrap && (
+                              <span className="trap-hero-note">Trap</span>
+                            )}
+                          </span>
                         </div>
                       </td>
 

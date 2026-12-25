@@ -17,13 +17,20 @@
   --color-ember: #FF8A3D;
   --color-ember-hover: #FFA366;
   --color-ember-deep: #B8521F;
+  --color-ember-tint: rgba(255, 138, 61, 0.14);
+  --color-ember-tint-strong: rgba(255, 138, 61, 0.22);
   --color-gold: #F2C14E;
+  --color-gold-border: rgba(242, 193, 78, 0.4);
   --color-win: #8FD16A;
   --color-loss: #E5556E;
   --color-strength: #E8694A;
   --color-agility: #6FCB7C;
   --color-intelligence: #5FB4E5;
   --color-universal: #C793E0;
+
+  --shadow-dropdown: 0 14px 32px rgba(0, 0, 0, 0.65);
+  --shadow-popover: 0 18px 40px rgba(0, 0, 0, 0.72);
+  --shadow-focus-ember: 0 0 0 2px rgba(255, 138, 61, 0.35);
 
   --radius-sm: 4px;
   --radius-md: 6px;

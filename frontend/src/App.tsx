@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Navbar from './components/layout/Navbar'
 import PlayerSearch from './components/layout/PlayerSearch'
 import Heroes from './pages/Heroes'
@@ -183,8 +183,13 @@ function App() {
   const [removedAccount, setRemovedAccount] = useState<SavedAccount | null>(
     null,
   )
+  const fallbackAccountIdRef = useRef(
+    savedAccounts[0]?.accountId ?? DEFAULT_ACCOUNT_ID,
+  )
 
   useEffect(() => {
+    fallbackAccountIdRef.current =
+      savedAccounts[0]?.accountId ?? DEFAULT_ACCOUNT_ID
     persistSavedAccounts(savedAccounts)
   }, [savedAccounts])
 
@@ -209,7 +214,10 @@ function App() {
       matchOffset,
     })
     const nextUrl = `${window.location.pathname}?${params.toString()}`
-    window.history.replaceState(null, '', nextUrl)
+    const currentUrl = `${window.location.pathname}${window.location.search}`
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, '', nextUrl)
+    }
   }, [
     activeTab,
     searchedId,
@@ -229,6 +237,33 @@ function App() {
     matchSortDir,
     matchOffset,
   ])
+
+  useEffect(() => {
+    function handlePopState() {
+      const next = readInitialUrlState(fallbackAccountIdRef.current)
+      setActiveTab(next.tab)
+      setAccountId(next.accountId)
+      setSearchedId(next.accountId)
+      setMode(next.mode)
+      setTrendFilter(next.trendFilter)
+      setPoolSortBy(next.poolSortBy)
+      setPoolWindow(next.poolWindow)
+      setAttrFilter(next.attrFilter)
+      setMinGamesOnly(next.minGamesOnly)
+      setHeroSearch(next.heroSearch)
+      setMatchResult(next.matchResult)
+      setMatchSide(next.matchSide)
+      setMatchParty(next.matchParty)
+      setMatchHeroId(next.matchHeroId)
+      setMatchWindow(next.matchWindow)
+      setMatchSortBy(next.matchSortBy)
+      setMatchSortDir(next.matchSortDir)
+      setMatchOffset(next.matchOffset)
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -531,6 +566,50 @@ function App() {
     return () => controller.abort()
   }, [activeTab, searchedId, mode, trendFilter, refreshTick, trendsRetryTick])
 
+  function pushNavigationState(
+    nextTab: AppTab,
+    nextHeroId: number | null,
+    nextOffset = nextHeroId !== matchHeroId ? 0 : matchOffset,
+  ) {
+    const params = buildUrlSearchParams({
+      activeTab: nextTab,
+      searchedId,
+      mode,
+      trendFilter,
+      poolSortBy,
+      poolWindow,
+      attrFilter,
+      minGamesOnly,
+      heroSearch,
+      matchResult,
+      matchSide,
+      matchParty,
+      matchHeroId: nextHeroId,
+      matchWindow,
+      matchSortBy,
+      matchSortDir,
+      matchOffset: nextOffset,
+    })
+    const nextUrl = `${window.location.pathname}?${params.toString()}`
+    const currentUrl = `${window.location.pathname}${window.location.search}`
+    if (nextUrl !== currentUrl) {
+      window.history.pushState(null, '', nextUrl)
+    }
+  }
+
+  function handleTabChange(nextTab: AppTab) {
+    if (nextTab === activeTab) return
+    pushNavigationState(nextTab, matchHeroId)
+    setActiveTab(nextTab)
+  }
+
+  function handleInspectHeroMatches(targetHeroId: number) {
+    pushNavigationState('matches', targetHeroId, 0)
+    setActiveTab('matches')
+    setMatchHeroId(targetHeroId)
+    setMatchOffset(0)
+  }
+
   function handleModeChange(nextMode: QueueMode) {
     setMode(nextMode)
     setMatchOffset(0)
@@ -549,6 +628,7 @@ function App() {
     setSyncNotice(null)
     setSyncError(null)
     setRemovedAccount(null)
+    setMatchHeroId(null)
     setMatchOffset(0)
     setAccountId(normalizedId)
     setSearchedId(normalizedId)
@@ -588,6 +668,7 @@ function App() {
     if (targetId === searchedId && nextAccounts[0]) {
       setSyncNotice(null)
       setSyncError(null)
+      setMatchHeroId(null)
       setMatchOffset(0)
       setAccountId(nextAccounts[0].accountId)
       setSearchedId(nextAccounts[0].accountId)
@@ -657,7 +738,7 @@ function App() {
   return (
     <main className="app-shell" id={activeTab}>
       <header className="topbar">
-        <Navbar activeTab={activeTab} onTabChange={setActiveTab} />
+        <Navbar activeTab={activeTab} onTabChange={handleTabChange} />
         <PlayerSearch
           accountId={accountId}
           loading={loading}
@@ -728,6 +809,7 @@ function App() {
             onAttrFilterChange={setAttrFilter}
             onMinGamesOnlyChange={setMinGamesOnly}
             onHeroSearchChange={setHeroSearch}
+            onInspectHeroMatches={handleInspectHeroMatches}
             onRetry={() => setPoolRetryTick((tick) => tick + 1)}
           />
         ) : activeTab === 'matches' ? (
@@ -803,6 +885,7 @@ function App() {
             onTrendFilterChange={setTrendFilter}
             onHeroSortChange={setHeroSortBy}
             onHeroWindowChange={setHeroWindow}
+            onInspectHeroMatches={handleInspectHeroMatches}
             onRetryTrends={() => setTrendsRetryTick((tick) => tick + 1)}
             onRetryHeroes={() => setHeroesRetryTick((tick) => tick + 1)}
             onSync={handleSync}

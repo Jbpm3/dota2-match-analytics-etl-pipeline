@@ -22,6 +22,7 @@ type TopHeroesProps = {
   error: string | null
   onSortChange: (sortBy: HeroSortMetric) => void
   onWindowChange: (windowFilter: HeroWindowFilter) => void
+  onInspectHeroMatches: (heroId: number) => void
   onRetry: () => void
 }
 
@@ -43,6 +44,7 @@ function TopHeroes({
   error,
   onSortChange,
   onWindowChange,
+  onInspectHeroMatches,
   onRetry,
 }: TopHeroesProps) {
   const [customOpen, setCustomOpen] = useState(false)
@@ -207,6 +209,7 @@ function TopHeroes({
                     hero={hero}
                     maxMatches={maxMatches}
                     sortBy={sortBy}
+                    onInspectHeroMatches={onInspectHeroMatches}
                   />
                 ))}
               </tbody>

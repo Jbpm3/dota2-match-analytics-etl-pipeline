@@ -50,6 +50,7 @@ interface OverviewProps {
   onTrendFilterChange: (filter: TrendFilter) => void
   onHeroSortChange: (sortBy: HeroSortMetric) => void
   onHeroWindowChange: (windowFilter: HeroWindowFilter) => void
+  onInspectHeroMatches: (heroId: number) => void
   onRetryTrends: () => void
   onRetryHeroes: () => void
   onSync: () => void
@@ -84,6 +85,7 @@ function Overview({
   onTrendFilterChange,
   onHeroSortChange,
   onHeroWindowChange,
+  onInspectHeroMatches,
   onRetryTrends,
   onRetryHeroes,
   onSync,
@@ -227,6 +229,7 @@ function Overview({
           error={heroesError}
           onSortChange={onHeroSortChange}
           onWindowChange={onHeroWindowChange}
+          onInspectHeroMatches={onInspectHeroMatches}
           onRetry={onRetryHeroes}
         />
         <InsightsPanel insights={insights} loading={false} />

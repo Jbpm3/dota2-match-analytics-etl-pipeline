@@ -182,7 +182,9 @@ export function readInitialUrlState(
 
   const rawMatchOffset = Number(params.get('m_offset'))
   const matchOffset =
-    Number.isInteger(rawMatchOffset) && rawMatchOffset >= 0
+    Number.isInteger(rawMatchOffset) &&
+    rawMatchOffset >= 0 &&
+    rawMatchOffset <= 50_000
       ? rawMatchOffset
       : 0
 
