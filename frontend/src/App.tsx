@@ -152,6 +152,7 @@ function App() {
   const [refreshTick, setRefreshTick] = useState(0)
   const [trendsRetryTick, setTrendsRetryTick] = useState(0)
   const [heroesRetryTick, setHeroesRetryTick] = useState(0)
+  const [insightsRetryTick, setInsightsRetryTick] = useState(0)
   const [poolRetryTick, setPoolRetryTick] = useState(0)
   const [matchesRetryTick, setMatchesRetryTick] = useState(0)
 
@@ -172,8 +173,13 @@ function App() {
   const [trendsError, setTrendsError] = useState<string | null>(null)
   const [heroesLoading, setHeroesLoading] = useState(true)
   const [heroesError, setHeroesError] = useState<string | null>(null)
+  const [insightsLoading, setInsightsLoading] = useState(true)
+  const [insightsError, setInsightsError] = useState<string | null>(null)
   const [poolLoading, setPoolLoading] = useState(true)
   const [poolError, setPoolError] = useState<string | null>(null)
+  const [matchHeroOptionsError, setMatchHeroOptionsError] = useState<
+    string | null
+  >(null)
   const [matchesLoading, setMatchesLoading] = useState(true)
   const [matchesError, setMatchesError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
@@ -306,6 +312,7 @@ function App() {
         }
         setPlayer(null)
         setInsights([])
+        setInsightsError(null)
         setError(
           err instanceof Error
             ? err.message
@@ -327,6 +334,8 @@ function App() {
     const controller = new AbortController()
 
     async function loadInsights() {
+      setInsightsLoading(true)
+      setInsightsError(null)
       try {
         const insightsData = await fetchPlayerInsights({
           accountId: searchedId,
@@ -340,12 +349,21 @@ function App() {
           return
         }
         setInsights([])
+        setInsightsError(
+          err instanceof Error
+            ? err.message
+            : `Failed to fetch match patterns for account ${searchedId}.`,
+        )
+      } finally {
+        if (!controller.signal.aborted) {
+          setInsightsLoading(false)
+        }
       }
     }
 
     void loadInsights()
     return () => controller.abort()
-  }, [activeTab, searchedId, mode, refreshTick])
+  }, [activeTab, searchedId, mode, refreshTick, insightsRetryTick])
 
   useEffect(() => {
     if (activeTab !== 'overview') return
@@ -446,6 +464,7 @@ function App() {
     const controller = new AbortController()
 
     async function loadMatchHeroOptions() {
+      setMatchHeroOptionsError(null)
       try {
         const data = await fetchPlayerHeroes({
           accountId: searchedId,
@@ -462,6 +481,11 @@ function App() {
           return
         }
         setMatchHeroOptions([])
+        setMatchHeroOptionsError(
+          err instanceof Error
+            ? err.message
+            : 'Could not load hero filter options.',
+        )
       }
     }
 
@@ -752,10 +776,6 @@ function App() {
           <div className="feedback-body">
             <h2>Unable to load player data</h2>
             <p>{error}</p>
-            <span>
-              Check that the account ID is public on OpenDota, PostgreSQL is
-              running, and the FastAPI server is reachable.
-            </span>
           </div>
           <button
             type="button"
@@ -766,28 +786,112 @@ function App() {
           </button>
         </section>
       ) : loading ? (
-        activeTab === 'heroes' || activeTab === 'matches' ? (
+        activeTab === 'heroes' ? (
           <div className="overview-stack" aria-live="polite">
+            <div className="heroes-header-skeleton" aria-hidden="true">
+              <div className="skeleton-identity-group">
+                <span className="skeleton-mini-avatar" />
+                <div className="skeleton-banner-lines">
+                  <span className="skeleton-value" />
+                  <span className="skeleton-line" />
+                </div>
+              </div>
+              <span className="skeleton-chip-group" />
+            </div>
+            <div className="heroes-filter-skeleton" aria-hidden="true">
+              <span className="skeleton-line" style={{ width: 260, height: 28 }} />
+              <span className="skeleton-line" style={{ width: 320, height: 30 }} />
+            </div>
             <div className="heroes-loading-skeleton" aria-hidden="true">
+              <span className="skeleton-line" style={{ width: '100%', height: 26 }} />
               {[1, 2, 3, 4, 5, 6].map((row) => (
                 <span
                   key={row}
                   className="skeleton-line"
-                  style={{ width: '100%', height: 34, marginTop: 0 }}
+                  style={{ width: '100%', height: 34 }}
                 />
               ))}
+            </div>
+          </div>
+        ) : activeTab === 'matches' ? (
+          <div className="overview-stack" aria-live="polite">
+            <div className="heroes-header-skeleton" aria-hidden="true">
+              <div className="skeleton-identity-group">
+                <span className="skeleton-mini-avatar" />
+                <div className="skeleton-banner-lines">
+                  <span className="skeleton-value" />
+                  <span className="skeleton-line" style={{ width: 150 }} />
+                </div>
+              </div>
+              <span className="skeleton-chip-group" />
+            </div>
+            <div className="heroes-filter-skeleton" aria-hidden="true">
+              <span className="skeleton-line" style={{ width: '100%', height: 30 }} />
+            </div>
+            <div className="heroes-loading-skeleton" aria-hidden="true">
+              <span className="skeleton-line" style={{ width: '100%', height: 26 }} />
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((row) => (
+                <span
+                  key={row}
+                  className="skeleton-line"
+                  style={{ width: '100%', height: 38 }}
+                />
+              ))}
+              <div className="skeleton-pagination-bar">
+                <span className="skeleton-line" style={{ width: 140, height: 14 }} />
+                <span className="skeleton-line" style={{ width: 136, height: 28 }} />
+              </div>
             </div>
           </div>
         ) : (
           <div className="overview-stack" aria-live="polite">
             <div className="player-banner-skeleton" aria-hidden="true">
-              <span className="skeleton-avatar" />
-              <div className="skeleton-banner-lines">
-                <span className="skeleton-value" />
-                <span className="skeleton-line" />
+              <div className="skeleton-identity-group">
+                <span className="skeleton-avatar" />
+                <div className="skeleton-banner-lines">
+                  <span className="skeleton-value" />
+                  <span className="skeleton-line" />
+                </div>
+              </div>
+              <div className="skeleton-banner-right">
+                <div className="skeleton-metrics-row">
+                  {[1, 2, 3].map((idx) => (
+                    <div key={idx} className="skeleton-metric-col">
+                      <span className="skeleton-line" style={{ width: 52, height: 18 }} />
+                      <span className="skeleton-line" style={{ width: 42, height: 11 }} />
+                    </div>
+                  ))}
+                </div>
+                <span className="skeleton-medal" />
               </div>
             </div>
+            <div className="sub-bar-skeleton" aria-hidden="true">
+              <span className="skeleton-chip-group" />
+              <span className="skeleton-line" style={{ width: 180, height: 22 }} />
+            </div>
             <div className="chart-skeleton" aria-hidden="true" />
+            <div className="dotabuff-grid" aria-hidden="true">
+              <div className="heroes-loading-skeleton">
+                <span className="skeleton-line" style={{ width: 110, height: 16 }} />
+                {[1, 2, 3, 4].map((row) => (
+                  <span
+                    key={row}
+                    className="skeleton-line"
+                    style={{ width: '100%', height: 32 }}
+                  />
+                ))}
+              </div>
+              <div className="heroes-loading-skeleton">
+                <span className="skeleton-line" style={{ width: 120, height: 16 }} />
+                {[1, 2, 3].map((row) => (
+                  <span
+                    key={row}
+                    className="skeleton-line"
+                    style={{ width: '100%', height: 42 }}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
         )
       ) : player ? (
@@ -803,6 +907,7 @@ function App() {
             heroSearch={heroSearch}
             loading={poolLoading}
             error={poolError}
+            syncing={syncing}
             onModeChange={handleModeChange}
             onSortChange={setPoolSortBy}
             onWindowChange={setPoolWindow}
@@ -811,6 +916,7 @@ function App() {
             onHeroSearchChange={setHeroSearch}
             onInspectHeroMatches={handleInspectHeroMatches}
             onRetry={() => setPoolRetryTick((tick) => tick + 1)}
+            onSync={handleSync}
           />
         ) : activeTab === 'matches' ? (
           <Matches
@@ -820,6 +926,7 @@ function App() {
             limit={MATCHES_PAGE_LIMIT}
             offset={matchOffset}
             heroOptions={matchHeroOptions}
+            heroOptionsError={matchHeroOptionsError}
             mode={mode}
             result={matchResult}
             side={matchSide}
@@ -830,6 +937,7 @@ function App() {
             sortDir={matchSortDir}
             loading={matchesLoading}
             error={matchesError}
+            syncing={syncing}
             onModeChange={handleModeChange}
             onResultChange={(next) => {
               setMatchResult(next)
@@ -855,6 +963,7 @@ function App() {
             onOffsetChange={setMatchOffset}
             onResetFilters={handleResetMatchFilters}
             onRetry={() => setMatchesRetryTick((tick) => tick + 1)}
+            onSync={handleSync}
           />
         ) : (
           <Overview
@@ -870,6 +979,8 @@ function App() {
             heroesLoading={heroesLoading}
             heroesError={heroesError}
             insights={insights}
+            insightsLoading={insightsLoading}
+            insightsError={insightsError}
             activeAccountId={searchedId}
             savedAccounts={savedAccounts}
             removedAccount={removedAccount}
@@ -888,6 +999,7 @@ function App() {
             onInspectHeroMatches={handleInspectHeroMatches}
             onRetryTrends={() => setTrendsRetryTick((tick) => tick + 1)}
             onRetryHeroes={() => setHeroesRetryTick((tick) => tick + 1)}
+            onRetryInsights={() => setInsightsRetryTick((tick) => tick + 1)}
             onSync={handleSync}
             onDismissSyncError={() => setSyncError(null)}
           />

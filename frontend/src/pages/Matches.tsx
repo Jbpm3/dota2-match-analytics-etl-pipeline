@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import PrivateProfileNotice from '../components/dashboard/PrivateProfileNotice'
 import type {
   HeroStat,
   HeroWindowFilter,
@@ -52,6 +53,7 @@ type MatchesProps = {
   limit: number
   offset: number
   heroOptions: HeroStat[]
+  heroOptionsError: string | null
   mode: QueueMode
   result: MatchResultFilter
   side: MatchSideFilter
@@ -62,6 +64,7 @@ type MatchesProps = {
   sortDir: SortDirection
   loading: boolean
   error: string | null
+  syncing: boolean
   onModeChange: (mode: QueueMode) => void
   onResultChange: (result: MatchResultFilter) => void
   onSideChange: (side: MatchSideFilter) => void
@@ -72,6 +75,7 @@ type MatchesProps = {
   onOffsetChange: (offset: number) => void
   onResetFilters: () => void
   onRetry: () => void
+  onSync: () => void
 }
 
 function SortArrow({ ascending }: { ascending: boolean }) {
@@ -162,6 +166,7 @@ function Matches({
   limit,
   offset,
   heroOptions,
+  heroOptionsError,
   mode,
   result,
   side,
@@ -172,6 +177,7 @@ function Matches({
   sortDir,
   loading,
   error,
+  syncing,
   onModeChange,
   onResultChange,
   onSideChange,
@@ -182,6 +188,7 @@ function Matches({
   onOffsetChange,
   onResetFilters,
   onRetry,
+  onSync,
 }: MatchesProps) {
   const [customOpen, setCustomOpen] = useState(false)
   const [customDaysInput, setCustomDaysInput] = useState('')
@@ -312,14 +319,6 @@ function Matches({
                 <strong>{total}</strong> {total === 1 ? 'match' : 'matches'} (
                 {formatWindowLabel(windowFilter).toLowerCase()})
               </span>
-              {total > 0 && (
-                <span>
-                  Showing{' '}
-                  <strong>
-                    {pageFrom}–{pageTo}
-                  </strong>
-                </span>
-              )}
             </div>
           </div>
         </div>
@@ -346,73 +345,75 @@ function Matches({
         </div>
       </section>
 
+      {player.stored_matches === 0 && (
+        <PrivateProfileNotice syncing={syncing} onSync={onSync} />
+      )}
+
       <section className="heroes-filter-bar" aria-label="Match filters">
-        <div className="matches-filter-row">
-          <div
-            className="mode-tabs"
-            role="group"
-            aria-label="Match result filter"
-          >
-            {RESULT_OPTIONS.map((item) => {
-              const isActive = result === item.value
-              return (
-                <button
-                  key={item.value}
-                  type="button"
-                  className={`mode-tab${isActive ? ' active' : ''}`}
-                  aria-pressed={isActive}
-                  onClick={() => onResultChange(item.value)}
-                >
-                  {item.label}
-                </button>
-              )
-            })}
-          </div>
-
-          <div
-            className="mode-tabs"
-            role="group"
-            aria-label="Team side filter"
-          >
-            {SIDE_OPTIONS.map((item) => {
-              const isActive = side === item.value
-              return (
-                <button
-                  key={item.value}
-                  type="button"
-                  className={`mode-tab${isActive ? ' active' : ''}`}
-                  aria-pressed={isActive}
-                  onClick={() => onSideChange(item.value)}
-                >
-                  {item.label}
-                </button>
-              )
-            })}
-          </div>
-
-          <div
-            className="mode-tabs"
-            role="group"
-            aria-label="Lobby party filter"
-          >
-            {PARTY_OPTIONS.map((item) => {
-              const isActive = party === item.value
-              return (
-                <button
-                  key={item.value}
-                  type="button"
-                  className={`mode-tab${isActive ? ' active' : ''}`}
-                  aria-pressed={isActive}
-                  onClick={() => onPartyChange(item.value)}
-                >
-                  {item.label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
         <div className="heroes-filter-controls">
+          <label className="sr-only" htmlFor="matches-result-filter">
+            Filter matches by result
+          </label>
+          <select
+            id="matches-result-filter"
+            className="roshan-select"
+            value={result}
+            onChange={(event) => {
+              const val = event.target.value
+              if (val === 'all' || val === 'win' || val === 'loss') {
+                onResultChange(val)
+              }
+            }}
+          >
+            {RESULT_OPTIONS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+
+          <label className="sr-only" htmlFor="matches-side-filter">
+            Filter matches by team side
+          </label>
+          <select
+            id="matches-side-filter"
+            className="roshan-select"
+            value={side}
+            onChange={(event) => {
+              const val = event.target.value
+              if (val === 'all' || val === 'radiant' || val === 'dire') {
+                onSideChange(val)
+              }
+            }}
+          >
+            {SIDE_OPTIONS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+
+          <label className="sr-only" htmlFor="matches-party-filter">
+            Filter matches by lobby party size
+          </label>
+          <select
+            id="matches-party-filter"
+            className="roshan-select"
+            value={party}
+            onChange={(event) => {
+              const val = event.target.value
+              if (val === 'all' || val === 'solo' || val === 'party') {
+                onPartyChange(val)
+              }
+            }}
+          >
+            {PARTY_OPTIONS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+
           <label className="sr-only" htmlFor="matches-hero-filter">
             Filter matches by hero
           </label>
@@ -495,6 +496,12 @@ function Matches({
           </form>
         )}
 
+        {heroOptionsError && (
+          <p className="custom-range-error" role="alert">
+            Hero filter list unavailable: {heroOptionsError}
+          </p>
+        )}
+
         {customError && (
           <p className="custom-range-error" role="alert">
             {customError}
@@ -528,11 +535,10 @@ function Matches({
           </div>
         ) : isOutOfRange ? (
           <div className="empty-panel-state">
-            <p>Page out of range</p>
-            <span>
-              Offset {offset} is past the end of {total} matching{' '}
-              {total === 1 ? 'match' : 'matches'}.
-            </span>
+            <p>
+              Page out of range (offset {offset} of {total}{' '}
+              {total === 1 ? 'match' : 'matches'}).
+            </p>
             <div className="empty-panel-action">
               <button
                 type="button"
@@ -550,11 +556,6 @@ function Matches({
                 ? 'No matches match the active filters.'
                 : `No matches recorded in ${formatWindowLabel(windowFilter).toLowerCase()}.`}
             </p>
-            <span>
-              {hasFilters
-                ? 'Clear one or more filters or widen the time window above.'
-                : 'Try switching to All stored or syncing recent matches from Overview.'}
-            </span>
             {hasFilters && (
               <div className="empty-panel-action">
                 <button

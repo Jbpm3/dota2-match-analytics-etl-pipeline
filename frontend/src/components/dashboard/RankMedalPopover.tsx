@@ -97,7 +97,17 @@ function RankMedalPopover({ profile }: RankMedalPopoverProps) {
               <span className="rank-crest-roman">{rank.roman}</span>
               {rank.tier > 0 && rank.tier < 8 && (
                 <span className="rank-crest-stars" aria-hidden="true">
-                  {'★'.repeat(rank.star)}
+                  {Array.from({ length: rank.star }, (_, idx) => (
+                    <svg
+                      key={idx}
+                      width="8"
+                      height="8"
+                      viewBox="0 0 12 12"
+                      fill="currentColor"
+                    >
+                      <path d="M6 1l1.55 3.14 3.45.5-2.5 2.44.59 3.44L6 8.9l-3.09 1.62.59-3.44L1 4.64l3.45-.5L6 1z" />
+                    </svg>
+                  ))}
                 </span>
               )}
             </div>
@@ -134,18 +144,7 @@ function RankMedalPopover({ profile }: RankMedalPopoverProps) {
         aria-label="Dota 2 rank medals and MMR ranges"
       >
         <div className="rank-popover-header">
-          <div>
-            <h3>Dota 2 rank medals and MMR ranges</h3>
-            <p>
-              Current:{' '}
-              <strong style={{ color: 'var(--color-ember)' }}>
-                {rank.label} ({rank.range})
-              </strong>
-            </p>
-          </div>
-          <span className="rank-pin-hint">
-            {pinned ? 'Pinned (click outside to close)' : 'Click medal to pin'}
-          </span>
+          <h3>Dota 2 rank medals and MMR ranges</h3>
         </div>
 
         <div className="rank-table-scroll">
@@ -219,10 +218,9 @@ function RankMedalPopover({ profile }: RankMedalPopoverProps) {
         </div>
 
         <p className="rank-popover-note">
-          Valve does not expose exact private MMR in public APIs. This medal
-          comes from Valve&apos;s official <code>rank_tier</code>; star brackets
-          follow standard Glicko thresholds (~154 MMR/star Herald–Ancient,
-          ~200/star Divine, 5,620+ Immortal).
+          Brackets follow Valve&apos;s official <code>rank_tier</code> Glicko
+          thresholds (~154/star Herald–Ancient, ~200/star Divine, 5,620+
+          Immortal).
         </p>
       </div>
     </div>

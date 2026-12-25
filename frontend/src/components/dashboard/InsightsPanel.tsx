@@ -18,9 +18,16 @@ function TrendArrow({ up }: { up: boolean }) {
 type InsightsPanelProps = {
   insights: InsightItem[]
   loading: boolean
+  error: string | null
+  onRetry: () => void
 }
 
-function InsightsPanel({ insights, loading }: InsightsPanelProps) {
+function InsightsPanel({
+  insights,
+  loading,
+  error,
+  onRetry,
+}: InsightsPanelProps) {
   return (
     <section className="section-block" aria-label="Match patterns">
       <div className="section-bar">
@@ -40,10 +47,19 @@ function InsightsPanel({ insights, loading }: InsightsPanelProps) {
               </div>
             ))}
           </div>
+        ) : error ? (
+          <div className="chart-error-box" role="alert">
+            <div>
+              <strong>Could not load match patterns</strong>
+              <p>{error}</p>
+            </div>
+            <button type="button" className="retry-btn" onClick={onRetry}>
+              Retry
+            </button>
+          </div>
         ) : insights.length === 0 ? (
           <div className="empty-panel-state">
             <p>Not enough matches yet for pattern analysis.</p>
-            <span>Each split requires at least 3 matches in the last 90 days.</span>
           </div>
         ) : (
           <div className="patterns-ledger">

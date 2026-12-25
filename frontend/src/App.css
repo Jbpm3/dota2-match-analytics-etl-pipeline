@@ -133,6 +133,13 @@
   font-weight: 600;
 }
 
+.search-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--color-muted);
+}
+
 .search-dropdown-status {
   padding: 12px;
   color: var(--color-muted);
@@ -213,7 +220,7 @@
 .search-result-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   color: var(--color-muted);
   font-size: 11px;
 }
@@ -344,6 +351,9 @@
 }
 
 .sync-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -464,10 +474,12 @@
 }
 
 .rank-crest-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
   margin-top: 2px;
   color: var(--color-gold);
   font-size: 11px;
-  letter-spacing: 1px;
 }
 
 .rank-medal-copy {
@@ -539,17 +551,6 @@
   font-family: var(--font-display);
   font-size: 14px;
   font-weight: 700;
-}
-
-.rank-popover-header p {
-  margin: 4px 0 0;
-  color: var(--color-muted);
-  font-size: 12px;
-}
-
-.rank-pin-hint {
-  color: var(--color-muted);
-  font-size: 11px;
 }
 
 .rank-table-scroll {
@@ -975,6 +976,9 @@
 }
 
 .timeframe-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
   padding: 4px 8px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -1029,6 +1033,9 @@
 }
 
 .custom-range-form button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
   padding: 3px 8px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -1683,9 +1690,45 @@
 
 .player-banner-skeleton {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 6px 0;
+}
+
+.heroes-header-skeleton {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.heroes-filter-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sub-bar-skeleton {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.skeleton-identity-group {
+  display: flex;
   align-items: center;
   gap: 14px;
-  padding: 6px 0;
 }
 
 .skeleton-avatar {
@@ -1694,6 +1737,59 @@
   border-radius: var(--radius-sm);
   background: var(--color-card-raised);
   flex-shrink: 0;
+}
+
+.skeleton-mini-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--color-card-raised);
+  flex-shrink: 0;
+}
+
+.skeleton-banner-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+
+.skeleton-metrics-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.skeleton-metric-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.skeleton-medal {
+  width: 112px;
+  height: 44px;
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--color-card-raised);
+}
+
+.skeleton-chip-group {
+  width: 220px;
+  max-width: 100%;
+  height: 28px;
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--color-card-raised);
+}
+
+.skeleton-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
 }
 
 .skeleton-banner-lines {
@@ -1707,6 +1803,7 @@
 .skeleton-line,
 .chart-skeleton {
   display: block;
+  max-width: 100%;
   border-radius: var(--radius-sm);
   background: linear-gradient(
     90deg,
@@ -1734,7 +1831,8 @@
 }
 
 .chart-skeleton {
-  height: 150px;
+  width: 100%;
+  aspect-ratio: 680 / 166;
 }
 
 .hero-skeleton-list,
@@ -1871,7 +1969,15 @@
   .roshan-select,
   .matches-reset-btn,
   .page-btn,
-  .hero-drilldown-btn {
+  .hero-drilldown-btn,
+  .navbar-link,
+  .search-control button,
+  .sync-inline-btn,
+  .timeframe-tab,
+  .custom-range-form button,
+  .retry-btn,
+  .undo-btn,
+  a.match-id-link {
     min-height: 40px;
     padding-top: 4px;
     padding-bottom: 4px;
@@ -1879,8 +1985,20 @@
 
   .sort-th-btn,
   .mode-tab,
-  .page-btn {
+  .page-btn,
+  .navbar-link,
+  .search-control button,
+  .timeframe-tab,
+  .custom-range-form button,
+  .retry-btn,
+  .undo-btn,
+  a.match-id-link {
     min-width: 40px;
+  }
+
+  a.match-id-link {
+    display: inline-flex;
+    align-items: center;
   }
 
   .heroes-filter-input {
@@ -1936,13 +2054,6 @@
 }
 
 /* Matches Tab */
-.matches-filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-}
-
 .matches-reset-btn {
   height: 30px;
   padding: 0 10px;

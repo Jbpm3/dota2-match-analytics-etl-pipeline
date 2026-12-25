@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import PrivateProfileNotice from '../components/dashboard/PrivateProfileNotice'
 import type {
   AttributeFilter,
   HeroSortMetric,
@@ -49,6 +50,7 @@ type HeroesProps = {
   heroSearch: string
   loading: boolean
   error: string | null
+  syncing: boolean
   onModeChange: (mode: QueueMode) => void
   onSortChange: (sortBy: HeroSortMetric) => void
   onWindowChange: (windowFilter: HeroWindowFilter) => void
@@ -57,6 +59,7 @@ type HeroesProps = {
   onHeroSearchChange: (value: string) => void
   onInspectHeroMatches: (heroId: number) => void
   onRetry: () => void
+  onSync: () => void
 }
 
 function SortArrow({ ascending }: { ascending: boolean }) {
@@ -100,6 +103,7 @@ function Heroes({
   heroSearch,
   loading,
   error,
+  syncing,
   onModeChange,
   onSortChange,
   onWindowChange,
@@ -108,6 +112,7 @@ function Heroes({
   onHeroSearchChange,
   onInspectHeroMatches,
   onRetry,
+  onSync,
 }: HeroesProps) {
   const [customOpen, setCustomOpen] = useState(false)
   const [customDaysInput, setCustomDaysInput] = useState('')
@@ -303,6 +308,10 @@ function Heroes({
         </div>
       </section>
 
+      {player.stored_matches === 0 && (
+        <PrivateProfileNotice syncing={syncing} onSync={onSync} />
+      )}
+
       <section className="heroes-filter-bar" aria-label="Hero pool filters">
         <div className="heroes-filter-top">
           <div
@@ -475,11 +484,6 @@ function Heroes({
                 ? 'No heroes match the active attribute, sample, or search filters.'
                 : `No heroes recorded in ${formatWindowLabel(windowFilter).toLowerCase()}.`}
             </p>
-            <span>
-              {hasLocalFilters
-                ? 'Clear the local filters or widen the timeframe above.'
-                : 'Try switching to Last 90 days, All stored, or All game modes.'}
-            </span>
             {hasLocalFilters && (
               <div className="empty-panel-action">
                 <button

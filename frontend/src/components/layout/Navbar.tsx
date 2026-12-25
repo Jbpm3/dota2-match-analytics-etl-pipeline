@@ -35,7 +35,7 @@ function Navbar({ activeTab, onTabChange }: NavbarProps) {
       <span
         className="navbar-link navbar-link-disabled"
         aria-disabled="true"
-        title="Upcoming in Phase 4C"
+        title="Coming soon"
       >
         Insights
       </span>

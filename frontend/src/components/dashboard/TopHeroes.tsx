@@ -189,7 +189,6 @@ function TopHeroes({
         ) : heroes.length === 0 ? (
           <div className="empty-panel-state">
             <p>No heroes recorded in {formatWindowLabel(windowFilter).toLowerCase()}.</p>
-            <span>Widen the timeframe dropdown or switch the mode filter above.</span>
           </div>
         ) : (
           <div className="table-scroll">

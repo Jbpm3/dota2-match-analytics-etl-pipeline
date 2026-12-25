@@ -254,22 +254,44 @@ function PlayerSearch({
                   ? 'Search unavailable'
                   : `${results.length} matching ${results.length === 1 ? 'player' : 'players'}`}
             </span>
-            {results.length > 0 && <span className="mono-num">↑↓ Enter</span>}
+            {results.length > 0 && (
+              <span className="search-kbd-hint mono-num" aria-hidden="true">
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M6 9.5V2.5M3.5 5L6 2.5L8.5 5" />
+                </svg>
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M6 2.5V9.5M3.5 7L6 9.5L8.5 7" />
+                </svg>
+                <span>Enter</span>
+              </span>
+            )}
           </div>
 
-          {searching ? (
-            <div className="search-dropdown-status" aria-live="polite">
-              Looking up public OpenDota profiles…
-            </div>
-          ) : searchError ? (
+          {searching ? null : searchError ? (
             <div className="search-dropdown-status tone-loss" role="alert">
               {searchError}
             </div>
           ) : results.length === 0 ? (
             <div className="search-dropdown-status">
-              No public OpenDota profiles matched &ldquo;{trimmed}&rdquo;. Ask
-              your friend for their numeric Dota 2 Friend ID if their profile is
-              private.
+              No matching profiles. Try a numeric Friend ID.
             </div>
           ) : (
             <ul
@@ -321,7 +343,6 @@ function PlayerSearch({
                         </span>
                         <span className="search-result-meta mono-num">
                           <span>#{player.account_id}</span>
-                          <span aria-hidden="true">·</span>
                           <span>{formatLastMatch(player.last_match_time)}</span>
                         </span>
                       </span>

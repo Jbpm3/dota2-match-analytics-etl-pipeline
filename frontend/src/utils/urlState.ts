@@ -94,14 +94,21 @@ function parseWindowParam(raw: string | null): HeroWindowFilter {
   return { kind: 'days', days: 90 }
 }
 
+function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00Z`)
+  if (Number.isNaN(parsed.getTime())) return false
+  return parsed.toISOString().slice(0, 10) === value
+}
+
 function parseTrendFilter(params: URLSearchParams): TrendFilter {
   const start = params.get('start')
   const end = params.get('end')
   if (
     start &&
     end &&
-    /^\d{4}-\d{2}-\d{2}$/.test(start) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(end) &&
+    isValidIsoDate(start) &&
+    isValidIsoDate(end) &&
     start <= end
   ) {
     return {

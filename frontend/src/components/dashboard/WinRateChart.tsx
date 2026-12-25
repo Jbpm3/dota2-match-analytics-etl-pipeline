@@ -323,7 +323,6 @@ function WinRateChart({
         ) : points.length === 0 ? (
           <div className="empty-panel-state">
             <p>No matches recorded for this window and mode filter.</p>
-            <span>Try 90d, switch mode to All, or sync recent matches.</span>
           </div>
         ) : (
           <div className="chart-svg-wrap">

@@ -1,5 +1,6 @@
 import SavedAccountsBar from '../components/dashboard/SavedAccountsBar'
 import PlayerHeader from '../components/dashboard/PlayerHeader'
+import PrivateProfileNotice from '../components/dashboard/PrivateProfileNotice'
 import WinRateChart from '../components/dashboard/WinRateChart'
 import TopHeroes from '../components/dashboard/TopHeroes'
 import InsightsPanel from '../components/dashboard/InsightsPanel'
@@ -35,6 +36,8 @@ interface OverviewProps {
   heroesLoading: boolean
   heroesError: string | null
   insights: InsightItem[]
+  insightsLoading: boolean
+  insightsError: string | null
   activeAccountId: string
   savedAccounts: SavedAccount[]
   removedAccount: SavedAccount | null
@@ -53,6 +56,7 @@ interface OverviewProps {
   onInspectHeroMatches: (heroId: number) => void
   onRetryTrends: () => void
   onRetryHeroes: () => void
+  onRetryInsights: () => void
   onSync: () => void
   onDismissSyncError: () => void
 }
@@ -70,6 +74,8 @@ function Overview({
   heroesLoading,
   heroesError,
   insights,
+  insightsLoading,
+  insightsError,
   activeAccountId,
   savedAccounts,
   removedAccount,
@@ -88,6 +94,7 @@ function Overview({
   onInspectHeroMatches,
   onRetryTrends,
   onRetryHeroes,
+  onRetryInsights,
   onSync,
   onDismissSyncError,
 }: OverviewProps) {
@@ -185,29 +192,7 @@ function Overview({
       )}
 
       {player.stored_matches === 0 && (
-        <div
-          className="private-profile-notice"
-          role="status"
-          aria-live="polite"
-        >
-          <div>
-            <strong>No public matches found in the last 90 days</strong>
-            <p>
-              This account either has no recent matches or has{' '}
-              <code>Expose Public Match Data</code> turned off in Dota 2 (
-              <code>Settings &gt; Social</code>). Once enabled, click{' '}
-              <strong>Sync now</strong> above.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="retry-btn"
-            disabled={syncing}
-            onClick={onSync}
-          >
-            {syncing ? 'Syncing…' : 'Sync now'}
-          </button>
-        </div>
+        <PrivateProfileNotice syncing={syncing} onSync={onSync} />
       )}
 
       <WinRateChart
@@ -232,7 +217,12 @@ function Overview({
           onInspectHeroMatches={onInspectHeroMatches}
           onRetry={onRetryHeroes}
         />
-        <InsightsPanel insights={insights} loading={false} />
+        <InsightsPanel
+          insights={insights}
+          loading={insightsLoading}
+          error={insightsError}
+          onRetry={onRetryInsights}
+        />
       </div>
     </div>
   )
