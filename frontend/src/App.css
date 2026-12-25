@@ -743,7 +743,8 @@
 
 /* Undo bar & Sync notice */
 .undo-bar,
-.sync-notice {
+.sync-notice,
+.sync-error {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -759,6 +760,38 @@
 
 .undo-bar {
   border-color: var(--color-ember-deep);
+}
+
+.sync-error {
+  border-color: var(--color-loss);
+  background-color: var(--color-error-surface);
+}
+
+.sync-error strong {
+  color: var(--color-loss);
+}
+
+.sync-error-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sync-dismiss-btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.sync-dismiss-btn:hover {
+  color: var(--color-text);
+  background-color: var(--color-card-raised);
 }
 
 .private-profile-notice {
@@ -1780,7 +1813,8 @@
 @media (pointer: coarse) {
   .saved-pin-btn,
   .saved-remove-btn,
-  .clear-input-btn {
+  .clear-input-btn,
+  .sync-dismiss-btn {
     min-width: 40px;
     min-height: 40px;
   }

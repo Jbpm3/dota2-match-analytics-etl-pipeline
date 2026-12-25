@@ -52,7 +52,9 @@ function parseDatePart(raw: string): Date | null {
 
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
     const dt = new Date(`${trimmed}T00:00:00Z`)
-    return Number.isNaN(dt.getTime()) ? null : dt
+    return !Number.isNaN(dt.getTime()) && toIsoDate(dt) === trimmed
+      ? dt
+      : null
   }
 
   const currentYear = new Date().getUTCFullYear()
@@ -60,6 +62,21 @@ function parseDatePart(raw: string): Date | null {
   const timestamp = Date.parse(`${withYear} UTC`)
   if (Number.isNaN(timestamp)) return null
   return new Date(timestamp)
+}
+
+function splitDateRange(trimmed: string): [string, string] | null {
+  const spaced = trimmed.split(/\s+(?:to|-|–|\.\.)\s+|\s*(?:–|\.\.)\s*/i)
+  if (spaced.length === 2) return [spaced[0], spaced[1]]
+
+  const isoPair = trimmed.match(
+    /^(\d{4}-\d{2}-\d{2})\s*(?:to|-|–|\.\.)\s*(\d{4}-\d{2}-\d{2})$/i,
+  )
+  if (isoPair) return [isoPair[1], isoPair[2]]
+
+  const hyphen = trimmed.split(/\s*-\s*/)
+  if (hyphen.length === 2) return [hyphen[0], hyphen[1]]
+
+  return null
 }
 
 function parseCustomRangeInput(raw: string): TrendFilter | null {
@@ -75,8 +92,8 @@ function parseCustomRangeInput(raw: string): TrendFilter | null {
     return null
   }
 
-  const parts = trimmed.split(/\s*(?:-|to|\.\.)\s*/i)
-  if (parts.length === 2) {
+  const parts = splitDateRange(trimmed)
+  if (parts) {
     const start = parseDatePart(parts[0])
     const end = parseDatePart(parts[1])
     if (start && end && start.getTime() <= end.getTime()) {

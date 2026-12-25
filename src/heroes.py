@@ -1,28 +1,40 @@
 from datetime import datetime, timedelta, timezone
+import threading
 import requests
+from api import _get_json
 from database import get_connection
 
 STEAM_CDN_BASE = "https://cdn.cloudflare.steamstatic.com"
+_heroes_lock = threading.Lock()
+_heroes_fresh_until: datetime | None = None
 
 
 def fetch_hero_names():
     url = "https://api.opendota.com/api/heroes"
-    response = requests.get(url, timeout=15)
-    response.raise_for_status()
+    data = _get_json(url, timeout=15)
+    if not isinstance(data, list):
+        raise requests.RequestException(
+            "OpenDota heroes response had an unexpected format."
+        )
 
     return {
         int(hero["id"]): hero["localized_name"]
-        for hero in response.json()
+        for hero in data
     }
 
 
 def fetch_hero_catalog():
     url = "https://api.opendota.com/api/constants/heroes"
-    response = requests.get(url, timeout=15)
-    response.raise_for_status()
+    data = _get_json(url, timeout=15)
+    if not isinstance(data, dict):
+        raise requests.RequestException(
+            "OpenDota hero constants response had an unexpected format."
+        )
 
     catalog = []
-    for hero in response.json().values():
+    for hero in data.values():
+        if not isinstance(hero, dict) or "id" not in hero:
+            continue
         image_path = hero.get("img")
         image_url = f"{STEAM_CDN_BASE}{image_path}" if image_path else None
         catalog.append(
@@ -45,38 +57,52 @@ def fetch_hero_image(hero_id):
 
 
 def sync_heroes_if_stale(max_age_hours=24):
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+    global _heroes_fresh_until
+    now = datetime.now(timezone.utc)
+    if _heroes_fresh_until is not None and now < _heroes_fresh_until:
+        return 0
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*), MAX(updated_at) FROM heroes")
-            row = cur.fetchone()
-            count = row[0] if row else 0
-            last_updated = row[1] if row else None
+    with _heroes_lock:
+        now = datetime.now(timezone.utc)
+        if _heroes_fresh_until is not None and now < _heroes_fresh_until:
+            return 0
 
-            if count > 0 and last_updated is not None and last_updated >= cutoff:
-                return count
+        cutoff = now - timedelta(hours=max_age_hours)
 
-            rows = fetch_hero_catalog()
-            if not rows:
-                return count
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*), MAX(updated_at) FROM heroes")
+                row = cur.fetchone()
+                count = row[0] if row else 0
+                last_updated = row[1] if row else None
 
-            cur.executemany(
-                """
-                INSERT INTO heroes (
-                    hero_id,
-                    localized_name,
-                    primary_attr,
-                    image_url,
-                    updated_at
+                if count > 0 and last_updated is not None and last_updated >= cutoff:
+                    _heroes_fresh_until = last_updated + timedelta(hours=max_age_hours)
+                    return count
+
+                rows = fetch_hero_catalog()
+                if not rows:
+                    return count
+
+                cur.executemany(
+                    """
+                    INSERT INTO heroes (
+                        hero_id,
+                        localized_name,
+                        primary_attr,
+                        image_url,
+                        updated_at
+                    )
+                    VALUES (%s, %s, %s, %s, NOW())
+                    ON CONFLICT (hero_id) DO UPDATE SET
+                        localized_name = EXCLUDED.localized_name,
+                        primary_attr = EXCLUDED.primary_attr,
+                        image_url = EXCLUDED.image_url,
+                        updated_at = NOW()
+                    """,
+                    rows,
                 )
-                VALUES (%s, %s, %s, %s, NOW())
-                ON CONFLICT (hero_id) DO UPDATE SET
-                    localized_name = EXCLUDED.localized_name,
-                    primary_attr = EXCLUDED.primary_attr,
-                    image_url = EXCLUDED.image_url,
-                    updated_at = NOW()
-                """,
-                rows,
-            )
-            return len(rows)
+                _heroes_fresh_until = datetime.now(timezone.utc) + timedelta(
+                    hours=max_age_hours
+                )
+                return len(rows)

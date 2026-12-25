@@ -10,21 +10,27 @@ from pydantic import BaseModel
 import requests
 
 from api import fetch_all_matches, fetch_player_profile, search_players
-from database import ensure_schema
+from database import close_pool, ensure_schema
 from heroes import sync_heroes_if_stale
 from load import load_matches, upsert_player_profile
 from queries import (
     get_hero_performance,
     get_player_insights,
+    get_player_matches,
     get_player_summary,
     get_sync_status,
     get_weekly_trends,
-    has_player_profile,
+    is_player_profile_stale,
 )
 
 logger = logging.getLogger(__name__)
 AccountIdPath = Annotated[int, Path(gt=0, le=4_294_967_295)]
 QueueMode = Literal["all", "ranked", "unranked", "turbo"]
+MatchResultFilter = Literal["all", "win", "loss"]
+MatchSideFilter = Literal["all", "radiant", "dire"]
+MatchPartyFilter = Literal["all", "solo", "party"]
+MatchSortMetric = Literal["date", "duration", "kills", "deaths", "assists", "kda"]
+SortDirection = Literal["asc", "desc"]
 HeroSortMetric = Literal[
     "win_rate",
     "matches",
@@ -56,6 +62,7 @@ async def lifespan(_app: FastAPI):
     except (RuntimeError, psycopg.Error) as exc:
         logger.warning("Skipping schema initialization on startup: %s", exc)
     yield
+    close_pool()
 
 
 app = FastAPI(title="Dota Analytics API", lifespan=lifespan)
@@ -154,6 +161,46 @@ class InsightItemResponse(BaseModel):
     win_rate: float
     tone: Literal["win", "loss", "neutral"]
     buckets: list[PaceBucketResponse] | None = None
+
+
+class MatchItemResponse(BaseModel):
+    match_id: int
+    hero_id: int
+    hero_name: str
+    hero_image: str | None
+    primary_attr: str | None
+    player_slot: int
+    side: Literal["radiant", "dire"]
+    is_win: bool
+    result: Literal["win", "loss"]
+    start_time: int
+    played_at: datetime
+    duration_seconds: int | None
+    lobby_type: int | None
+    game_mode: int | None
+    mode_label: str
+    party_size: int | None
+    is_party: bool | None
+    kills: int | None
+    deaths: int | None
+    assists: int | None
+    kda: float | None
+
+
+class MatchesResponse(BaseModel):
+    account_id: int
+    mode: QueueMode
+    result: MatchResultFilter
+    side: MatchSideFilter
+    party: MatchPartyFilter
+    hero_id: int | None
+    window_days: int | None
+    sort_by: MatchSortMetric
+    sort_dir: SortDirection
+    limit: int
+    offset: int
+    total: int
+    matches: list[MatchItemResponse]
 
 
 class InsightsResponse(BaseModel):
@@ -260,7 +307,7 @@ def _ensure_player_synced(account_id: int) -> None:
                 sync_heroes_if_stale()
             except Exception as exc:
                 logger.warning("Hero metadata refresh skipped: %s", exc)
-            if not has_player_profile(account_id):
+            if is_player_profile_stale(account_id):
                 _refresh_profile_best_effort(account_id)
 
 
@@ -375,6 +422,56 @@ def player_heroes(
             "sort_by": sort_by,
             "min_matches": min_matches,
             "heroes": heroes,
+        }
+    except Exception as exc:
+        _raise_upstream_error(exc)
+
+
+@app.get("/api/players/{account_id}/matches", response_model=MatchesResponse)
+def player_matches(
+    account_id: AccountIdPath,
+    mode: QueueMode = Query(default="all"),
+    result: MatchResultFilter = Query(default="all"),
+    side: MatchSideFilter = Query(default="all"),
+    party: MatchPartyFilter = Query(default="all"),
+    hero_id: int | None = Query(default=None, gt=0),
+    days: int | None = Query(default=90, ge=1, le=365),
+    all_time: bool = Query(default=False),
+    sort_by: MatchSortMetric = Query(default="date"),
+    sort_dir: SortDirection = Query(default="desc"),
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=50_000),
+):
+    effective_days = None if all_time else days
+    _ensure_player_synced(account_id)
+    try:
+        total, matches = get_player_matches(
+            account_id,
+            mode=mode,
+            result=result,
+            side=side,
+            party=party,
+            hero_id=hero_id,
+            days=effective_days,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
+            limit=limit,
+            offset=offset,
+        )
+        return {
+            "account_id": account_id,
+            "mode": mode,
+            "result": result,
+            "side": side,
+            "party": party,
+            "hero_id": hero_id,
+            "window_days": effective_days,
+            "sort_by": sort_by,
+            "sort_dir": sort_dir,
+            "limit": limit,
+            "offset": offset,
+            "total": total,
+            "matches": matches,
         }
     except Exception as exc:
         _raise_upstream_error(exc)

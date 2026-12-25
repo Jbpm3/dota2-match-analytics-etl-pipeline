@@ -41,6 +41,7 @@ interface OverviewProps {
   mode: QueueMode
   syncing: boolean
   syncNotice: string | null
+  syncError: string | null
   onSelectAccount: (accountId: string, label?: string) => void
   onTogglePinAccount: (accountId: string) => void
   onRemoveSavedAccount: (accountId: string) => void
@@ -52,6 +53,7 @@ interface OverviewProps {
   onRetryTrends: () => void
   onRetryHeroes: () => void
   onSync: () => void
+  onDismissSyncError: () => void
 }
 
 function Overview({
@@ -73,6 +75,7 @@ function Overview({
   mode,
   syncing,
   syncNotice,
+  syncError,
   onSelectAccount,
   onTogglePinAccount,
   onRemoveSavedAccount,
@@ -84,6 +87,7 @@ function Overview({
   onRetryTrends,
   onRetryHeroes,
   onSync,
+  onDismissSyncError,
 }: OverviewProps) {
   return (
     <div className="overview-stack">
@@ -138,6 +142,43 @@ function Overview({
       {syncNotice && (
         <div className="sync-notice" role="status" aria-live="polite">
           {syncNotice}
+        </div>
+      )}
+
+      {syncError && (
+        <div className="sync-error" role="alert">
+          <span>
+            <strong>Sync failed:</strong> {syncError}
+          </span>
+          <div className="sync-error-actions">
+            <button
+              type="button"
+              className="retry-btn"
+              disabled={syncing}
+              onClick={onSync}
+            >
+              {syncing ? 'Syncing…' : 'Retry sync'}
+            </button>
+            <button
+              type="button"
+              className="sync-dismiss-btn"
+              aria-label="Dismiss sync error"
+              title="Dismiss sync error"
+              onClick={onDismissSyncError}
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" />
+              </svg>
+            </button>
+          </div>
         </div>
       )}
 

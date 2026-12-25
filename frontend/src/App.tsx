@@ -279,6 +279,7 @@ function App() {
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [syncNotice, setSyncNotice] = useState<string | null>(null)
+  const [syncError, setSyncError] = useState<string | null>(null)
   const [removedAccount, setRemovedAccount] = useState<SavedAccount | null>(
     null,
   )
@@ -560,6 +561,7 @@ function App() {
 
     setError(null)
     setSyncNotice(null)
+    setSyncError(null)
     setRemovedAccount(null)
     setAccountId(normalizedId)
     setSearchedId(normalizedId)
@@ -594,6 +596,8 @@ function App() {
     setSavedAccounts((prev) => {
       const next = prev.filter((item) => item.accountId !== targetId)
       if (targetId === searchedId && next[0]) {
+        setSyncNotice(null)
+        setSyncError(null)
         setAccountId(next[0].accountId)
         setSearchedId(next[0].accountId)
       }
@@ -617,7 +621,7 @@ function App() {
     if (syncing) return
     setSyncing(true)
     setSyncNotice(null)
-    setError(null)
+    setSyncError(null)
 
     try {
       const result = await syncPlayerAccount({
@@ -631,7 +635,7 @@ function App() {
       setSyncNotice(`${addedText} (${result.stored_matches} matches stored).`)
       setRefreshTick((tick) => tick + 1)
     } catch (err) {
-      setError(
+      setSyncError(
         err instanceof Error
           ? err.message
           : 'Failed to sync player matches from OpenDota.',
@@ -737,6 +741,7 @@ function App() {
             mode={mode}
             syncing={syncing}
             syncNotice={syncNotice}
+            syncError={syncError}
             onSelectAccount={handleSelectAccount}
             onTogglePinAccount={handleTogglePinAccount}
             onRemoveSavedAccount={handleRemoveSavedAccount}
@@ -748,6 +753,7 @@ function App() {
             onRetryTrends={() => setTrendsRetryTick((tick) => tick + 1)}
             onRetryHeroes={() => setHeroesRetryTick((tick) => tick + 1)}
             onSync={handleSync}
+            onDismissSyncError={() => setSyncError(null)}
           />
         )
       ) : null}

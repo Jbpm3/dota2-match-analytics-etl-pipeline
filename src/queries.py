@@ -9,6 +9,10 @@ WIN_CONDITION_SQL = (
 
 MIN_INSIGHT_SAMPLE = 3
 VALID_MODES = {"all", "ranked", "unranked", "turbo"}
+VALID_MATCH_RESULTS = {"all", "win", "loss"}
+VALID_MATCH_SIDES = {"all", "radiant", "dire"}
+VALID_MATCH_PARTIES = {"all", "solo", "party"}
+SORT_DIR_SQL = {"asc": "ASC", "desc": "DESC"}
 
 HERO_SORT_ORDER_SQL = {
     "win_rate": "qualified DESC, win_rate DESC, hs.wins DESC, hs.matches_played DESC, hs.hero_id ASC",
@@ -19,6 +23,29 @@ HERO_SORT_ORDER_SQL = {
     "low_deaths": "hs.has_kda DESC, hs.avg_deaths ASC NULLS LAST, hs.matches_played DESC, hs.hero_id ASC",
     "recent": "hs.last_played_epoch DESC, hs.matches_played DESC, hs.hero_id ASC",
 }
+
+MATCH_SORT_EXPR_SQL = {
+    "date": "pm.start_time",
+    "duration": "pm.duration",
+    "kills": "pm.kills",
+    "deaths": "pm.deaths",
+    "assists": "pm.assists",
+    "kda": (
+        "CASE WHEN pm.kills IS NOT NULL AND pm.deaths IS NOT NULL AND pm.assists IS NOT NULL "
+        "THEN (pm.kills + pm.assists)::NUMERIC / GREATEST(pm.deaths, 1) "
+        "ELSE NULL END"
+    ),
+}
+
+
+def _classify_mode_label(lobby_type: int | None, game_mode: int | None) -> str:
+    if game_mode == 23:
+        return "turbo"
+    if lobby_type == 7:
+        return "ranked"
+    if lobby_type == 0:
+        return "unranked"
+    return "other"
 
 
 def _mode_filter_sql(mode: str, alias: str = "") -> str:
@@ -58,14 +85,19 @@ def get_sync_status(account_id: int):
     }
 
 
-def has_player_profile(account_id: int) -> bool:
+def is_player_profile_stale(account_id: int, max_age_hours: int = 24) -> bool:
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT 1 FROM player_profiles WHERE account_id = %s",
-                (account_id,),
+                """
+                SELECT updated_at >= NOW() - (%s * INTERVAL '1 hour')
+                FROM player_profiles
+                WHERE account_id = %s
+                """,
+                (max_age_hours, account_id),
             )
-            return cur.fetchone() is not None
+            row = cur.fetchone()
+            return row is None or not bool(row[0])
 
 
 def get_player_summary(account_id: int, mode: str = "all"):
@@ -122,7 +154,6 @@ def get_player_summary(account_id: int, mode: str = "all"):
                 MAX(start_time + COALESCE(duration, 0)) AS last_match_epoch
             FROM player_matches
             WHERE account_id = %s
-              {mode_sql}
         )
         SELECT
             recent_agg.total_matches,
@@ -674,3 +705,159 @@ def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
         )
 
     return insights
+
+
+def get_player_matches(
+    account_id: int,
+    mode: str = "all",
+    result: str = "all",
+    side: str = "all",
+    party: str = "all",
+    hero_id: int | None = None,
+    days: int | None = 90,
+    sort_by: str = "date",
+    sort_dir: str = "desc",
+    limit: int = 25,
+    offset: int = 0,
+):
+    pm_mode_sql = _mode_filter_sql(mode, alias="pm")
+    if result not in VALID_MATCH_RESULTS:
+        raise ValueError(f"Unsupported result filter: {result}")
+    if side not in VALID_MATCH_SIDES:
+        raise ValueError(f"Unsupported side filter: {side}")
+    if party not in VALID_MATCH_PARTIES:
+        raise ValueError(f"Unsupported party filter: {party}")
+
+    direction_sql = SORT_DIR_SQL.get(sort_dir)
+    if direction_sql is None:
+        raise ValueError(f"Unsupported sort direction: {sort_dir}")
+    sort_expr = MATCH_SORT_EXPR_SQL.get(sort_by)
+    if sort_expr is None:
+        raise ValueError(f"Unsupported match sort metric: {sort_by}")
+
+    if sort_by == "date":
+        order_by_sql = f"{sort_expr} {direction_sql}, pm.match_id {direction_sql}"
+    else:
+        order_by_sql = (
+            f"{sort_expr} {direction_sql} NULLS LAST, "
+            "pm.start_time DESC, pm.match_id DESC"
+        )
+
+    conditions = ["pm.account_id = %s"]
+    params: list = [account_id]
+
+    if days is not None:
+        conditions.append(
+            "pm.start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))"
+        )
+        params.append(days)
+
+    if pm_mode_sql:
+        conditions.append(pm_mode_sql.removeprefix("AND ").strip())
+
+    if result == "win":
+        conditions.append(WIN_CONDITION_SQL)
+    elif result == "loss":
+        conditions.append(f"NOT ({WIN_CONDITION_SQL})")
+
+    if side == "radiant":
+        conditions.append("pm.player_slot < 128")
+    elif side == "dire":
+        conditions.append("pm.player_slot >= 128")
+
+    if party == "solo":
+        conditions.append("pm.party_size = 1")
+    elif party == "party":
+        conditions.append("pm.party_size > 1")
+
+    if hero_id is not None:
+        conditions.append("pm.hero_id = %s")
+        params.append(hero_id)
+
+    where_sql = " AND ".join(conditions)
+
+    count_query = f"""
+        SELECT COUNT(*)
+        FROM player_matches pm
+        WHERE {where_sql}
+    """
+
+    rows_query = f"""
+        SELECT
+            pm.match_id,
+            pm.hero_id,
+            COALESCE(h.localized_name, 'Hero #' || pm.hero_id::TEXT) AS hero_name,
+            h.image_url,
+            h.primary_attr,
+            pm.player_slot,
+            {WIN_CONDITION_SQL} AS is_win,
+            pm.start_time,
+            pm.duration,
+            pm.lobby_type,
+            pm.game_mode,
+            pm.kills,
+            pm.deaths,
+            pm.assists,
+            pm.party_size
+        FROM player_matches pm
+        LEFT JOIN heroes h ON h.hero_id = pm.hero_id
+        WHERE {where_sql}
+        ORDER BY {order_by_sql}
+        LIMIT %s OFFSET %s
+    """
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(count_query, tuple(params))
+            total = int(cur.fetchone()[0])
+
+            cur.execute(rows_query, tuple([*params, limit, offset]))
+            rows = cur.fetchall()
+
+    matches = []
+    for row in rows:
+        player_slot = int(row[5])
+        is_win = bool(row[6])
+        start_time = int(row[7])
+        lobby_type = row[9]
+        game_mode = row[10]
+        kills = row[11]
+        deaths = row[12]
+        assists = row[13]
+        party_size = row[14]
+
+        kda = None
+        if kills is not None and deaths is not None and assists is not None:
+            kda = round((kills + assists) / max(deaths, 1), 2)
+
+        is_party = None
+        if party_size is not None:
+            is_party = party_size > 1
+
+        matches.append(
+            {
+                "match_id": int(row[0]),
+                "hero_id": int(row[1]),
+                "hero_name": row[2],
+                "hero_image": row[3],
+                "primary_attr": row[4],
+                "player_slot": player_slot,
+                "side": "radiant" if player_slot < 128 else "dire",
+                "is_win": is_win,
+                "result": "win" if is_win else "loss",
+                "start_time": start_time,
+                "played_at": datetime.fromtimestamp(start_time, tz=timezone.utc),
+                "duration_seconds": row[8],
+                "lobby_type": lobby_type,
+                "game_mode": game_mode,
+                "mode_label": _classify_mode_label(lobby_type, game_mode),
+                "party_size": party_size,
+                "is_party": is_party,
+                "kills": kills,
+                "deaths": deaths,
+                "assists": assists,
+                "kda": kda,
+            }
+        )
+
+    return total, matches
