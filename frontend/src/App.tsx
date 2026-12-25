@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import Navbar from './components/layout/Navbar'
 import PlayerSearch from './components/layout/PlayerSearch'
 import Heroes from './pages/Heroes'
+import Matches from './pages/Matches'
 import Overview from './pages/Overview'
 import {
   fetchPlayerHeroes,
   fetchPlayerInsights,
+  fetchPlayerMatches,
   fetchPlayerSummary,
   fetchPlayerTrends,
   syncPlayerAccount,
@@ -17,18 +19,25 @@ import type {
   HeroStat,
   HeroWindowFilter,
   InsightItem,
+  MatchItem,
+  MatchPartyFilter,
+  MatchResultFilter,
+  MatchSideFilter,
+  MatchSortMetric,
   PlayerSummary,
   QueueMode,
   SavedAccount,
+  SortDirection,
   TrendFilter,
   TrendPoint,
 } from './types/player'
-import { isHeroSortMetric } from './utils/heroMeta'
+import { buildUrlSearchParams, readInitialUrlState } from './utils/urlState'
 import './App.css'
 
 const DEFAULT_ACCOUNT_ID = '909467283'
 const STORAGE_KEY = 'roshan_saved_accounts_v1'
 const MAX_SAVED_ACCOUNTS = 8
+const MATCHES_PAGE_LIMIT = 25
 
 function isSavedAccount(value: unknown): value is SavedAccount {
   return (
@@ -41,29 +50,6 @@ function isSavedAccount(value: unknown): value is SavedAccount {
     typeof value.label === 'string' &&
     'pinned' in value &&
     typeof value.pinned === 'boolean'
-  )
-}
-
-function isQueueMode(value: string | null): value is QueueMode {
-  return (
-    value === 'all' ||
-    value === 'ranked' ||
-    value === 'unranked' ||
-    value === 'turbo'
-  )
-}
-
-function isAppTab(value: string | null): value is AppTab {
-  return value === 'overview' || value === 'heroes'
-}
-
-function isAttributeFilter(value: string | null): value is AttributeFilter {
-  return (
-    value === 'all' ||
-    value === 'str' ||
-    value === 'agi' ||
-    value === 'int' ||
-    value === 'uni'
   )
 }
 
@@ -90,124 +76,6 @@ function loadSavedAccounts(): SavedAccount[] {
       pinned: true,
     },
   ]
-}
-
-function readInitialUrlState(fallbackAccountId: string): {
-  tab: AppTab
-  accountId: string
-  mode: QueueMode
-  trendFilter: TrendFilter
-  poolSortBy: HeroSortMetric
-  poolWindow: HeroWindowFilter
-  attrFilter: AttributeFilter
-  minGamesOnly: boolean
-  heroSearch: string
-} {
-  const params = new URLSearchParams(window.location.search)
-  const rawTab = params.get('tab')
-  const tab: AppTab = isAppTab(rawTab) ? rawTab : 'overview'
-
-  const rawAccount = params.get('account')
-  const accountId =
-    rawAccount && /^\d+$/.test(rawAccount) ? rawAccount : fallbackAccountId
-
-  const rawMode = params.get('mode')
-  const mode: QueueMode = isQueueMode(rawMode) ? rawMode : 'all'
-
-  const rawPoolSort = params.get('pool_sort')
-  const poolSortBy: HeroSortMetric = isHeroSortMetric(rawPoolSort)
-    ? rawPoolSort
-    : 'matches'
-
-  const rawPoolDays = params.get('pool_days')
-  let poolWindow: HeroWindowFilter = { kind: 'days', days: 90 }
-  if (rawPoolDays === 'all') {
-    poolWindow = { kind: 'all' }
-  } else if (rawPoolDays) {
-    const parsed = Number(rawPoolDays)
-    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 365) {
-      poolWindow = { kind: 'days', days: parsed }
-    }
-  }
-
-  const rawAttr = params.get('attr')
-  const attrFilter: AttributeFilter = isAttributeFilter(rawAttr)
-    ? rawAttr
-    : 'all'
-
-  const minGamesOnly = params.get('min3') === '1'
-  const heroSearch = params.get('q') ?? ''
-
-  const start = params.get('start')
-  const end = params.get('end')
-  if (
-    start &&
-    end &&
-    /^\d{4}-\d{2}-\d{2}$/.test(start) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(end) &&
-    start <= end
-  ) {
-    return {
-      tab,
-      accountId,
-      mode,
-      poolSortBy,
-      poolWindow,
-      attrFilter,
-      minGamesOnly,
-      heroSearch,
-      trendFilter: {
-        kind: 'custom_dates',
-        startDate: start,
-        endDate: end,
-        label: `${start} – ${end}`,
-      },
-    }
-  }
-
-  const rawDays = Number(params.get('days'))
-  if (rawDays === 7 || rawDays === 14 || rawDays === 30 || rawDays === 90) {
-    return {
-      tab,
-      accountId,
-      mode,
-      poolSortBy,
-      poolWindow,
-      attrFilter,
-      minGamesOnly,
-      heroSearch,
-      trendFilter: { kind: 'preset', days: rawDays },
-    }
-  }
-  if (Number.isInteger(rawDays) && rawDays >= 1 && rawDays <= 365) {
-    return {
-      tab,
-      accountId,
-      mode,
-      poolSortBy,
-      poolWindow,
-      attrFilter,
-      minGamesOnly,
-      heroSearch,
-      trendFilter: {
-        kind: 'custom_days',
-        days: rawDays,
-        label: `last ${rawDays}d`,
-      },
-    }
-  }
-
-  return {
-    tab,
-    accountId,
-    mode,
-    poolSortBy,
-    poolWindow,
-    attrFilter,
-    minGamesOnly,
-    heroSearch,
-    trendFilter: { kind: 'preset', days: 90 },
-  }
 }
 
 function persistSavedAccounts(accounts: SavedAccount[]): void {
@@ -255,14 +123,44 @@ function App() {
   )
   const [heroSearch, setHeroSearch] = useState<string>(initialState.heroSearch)
 
+  // Dedicated Matches tab state
+  const [matchResult, setMatchResult] = useState<MatchResultFilter>(
+    initialState.matchResult,
+  )
+  const [matchSide, setMatchSide] = useState<MatchSideFilter>(
+    initialState.matchSide,
+  )
+  const [matchParty, setMatchParty] = useState<MatchPartyFilter>(
+    initialState.matchParty,
+  )
+  const [matchHeroId, setMatchHeroId] = useState<number | null>(
+    initialState.matchHeroId,
+  )
+  const [matchWindow, setMatchWindow] = useState<HeroWindowFilter>(
+    initialState.matchWindow,
+  )
+  const [matchSortBy, setMatchSortBy] = useState<MatchSortMetric>(
+    initialState.matchSortBy,
+  )
+  const [matchSortDir, setMatchSortDir] = useState<SortDirection>(
+    initialState.matchSortDir,
+  )
+  const [matchOffset, setMatchOffset] = useState<number>(
+    initialState.matchOffset,
+  )
+
   const [refreshTick, setRefreshTick] = useState(0)
   const [trendsRetryTick, setTrendsRetryTick] = useState(0)
   const [heroesRetryTick, setHeroesRetryTick] = useState(0)
   const [poolRetryTick, setPoolRetryTick] = useState(0)
+  const [matchesRetryTick, setMatchesRetryTick] = useState(0)
 
   const [player, setPlayer] = useState<PlayerSummary | null>(null)
   const [heroes, setHeroes] = useState<HeroStat[]>([])
   const [poolHeroes, setPoolHeroes] = useState<HeroStat[]>([])
+  const [matchHeroOptions, setMatchHeroOptions] = useState<HeroStat[]>([])
+  const [matches, setMatches] = useState<MatchItem[]>([])
+  const [matchesTotal, setMatchesTotal] = useState(0)
   const [insights, setInsights] = useState<InsightItem[]>([])
   const [trends, setTrends] = useState<TrendPoint[]>([])
   const [trendGranularity, setTrendGranularity] = useState<'day' | 'week'>(
@@ -276,6 +174,8 @@ function App() {
   const [heroesError, setHeroesError] = useState<string | null>(null)
   const [poolLoading, setPoolLoading] = useState(true)
   const [poolError, setPoolError] = useState<string | null>(null)
+  const [matchesLoading, setMatchesLoading] = useState(true)
+  const [matchesError, setMatchesError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [syncNotice, setSyncNotice] = useState<string | null>(null)
@@ -289,40 +189,25 @@ function App() {
   }, [savedAccounts])
 
   useEffect(() => {
-    const params = new URLSearchParams()
-    if (activeTab !== 'overview') {
-      params.set('tab', activeTab)
-    }
-    params.set('account', searchedId)
-    if (mode !== 'all') {
-      params.set('mode', mode)
-    }
-    if (trendFilter.kind === 'custom_dates') {
-      params.set('start', trendFilter.startDate)
-      params.set('end', trendFilter.endDate)
-    } else if (trendFilter.days !== 90) {
-      params.set('days', String(trendFilter.days))
-    }
-    if (activeTab === 'heroes') {
-      if (poolSortBy !== 'matches') {
-        params.set('pool_sort', poolSortBy)
-      }
-      if (poolWindow.kind === 'all') {
-        params.set('pool_days', 'all')
-      } else if (poolWindow.days !== 90) {
-        params.set('pool_days', String(poolWindow.days))
-      }
-      if (attrFilter !== 'all') {
-        params.set('attr', attrFilter)
-      }
-      if (minGamesOnly) {
-        params.set('min3', '1')
-      }
-      if (heroSearch.trim()) {
-        params.set('q', heroSearch.trim())
-      }
-    }
-
+    const params = buildUrlSearchParams({
+      activeTab,
+      searchedId,
+      mode,
+      trendFilter,
+      poolSortBy,
+      poolWindow,
+      attrFilter,
+      minGamesOnly,
+      heroSearch,
+      matchResult,
+      matchSide,
+      matchParty,
+      matchHeroId,
+      matchWindow,
+      matchSortBy,
+      matchSortDir,
+      matchOffset,
+    })
     const nextUrl = `${window.location.pathname}?${params.toString()}`
     window.history.replaceState(null, '', nextUrl)
   }, [
@@ -335,6 +220,14 @@ function App() {
     attrFilter,
     minGamesOnly,
     heroSearch,
+    matchResult,
+    matchSide,
+    matchParty,
+    matchHeroId,
+    matchWindow,
+    matchSortBy,
+    matchSortDir,
+    matchOffset,
   ])
 
   useEffect(() => {
@@ -514,6 +407,94 @@ function App() {
   ])
 
   useEffect(() => {
+    if (activeTab !== 'matches') return
+    const controller = new AbortController()
+
+    async function loadMatchHeroOptions() {
+      try {
+        const data = await fetchPlayerHeroes({
+          accountId: searchedId,
+          window: { kind: 'all' },
+          sortBy: 'matches',
+          minMatches: 1,
+          limit: 200,
+          mode: 'all',
+          signal: controller.signal,
+        })
+        setMatchHeroOptions(data.heroes)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return
+        }
+        setMatchHeroOptions([])
+      }
+    }
+
+    void loadMatchHeroOptions()
+    return () => controller.abort()
+  }, [activeTab, searchedId, refreshTick])
+
+  useEffect(() => {
+    if (activeTab !== 'matches') return
+    const controller = new AbortController()
+
+    async function loadMatches() {
+      setMatchesLoading(true)
+      setMatchesError(null)
+      try {
+        const data = await fetchPlayerMatches({
+          accountId: searchedId,
+          mode,
+          result: matchResult,
+          side: matchSide,
+          party: matchParty,
+          heroId: matchHeroId,
+          window: matchWindow,
+          sortBy: matchSortBy,
+          sortDir: matchSortDir,
+          limit: MATCHES_PAGE_LIMIT,
+          offset: matchOffset,
+          signal: controller.signal,
+        })
+        setMatches(data.matches)
+        setMatchesTotal(data.total)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return
+        }
+        setMatches([])
+        setMatchesTotal(0)
+        setMatchesError(
+          err instanceof Error
+            ? err.message
+            : `Failed to fetch match history for account ${searchedId}.`,
+        )
+      } finally {
+        if (!controller.signal.aborted) {
+          setMatchesLoading(false)
+        }
+      }
+    }
+
+    void loadMatches()
+    return () => controller.abort()
+  }, [
+    activeTab,
+    searchedId,
+    mode,
+    matchResult,
+    matchSide,
+    matchParty,
+    matchHeroId,
+    matchWindow,
+    matchSortBy,
+    matchSortDir,
+    matchOffset,
+    refreshTick,
+    matchesRetryTick,
+  ])
+
+  useEffect(() => {
     if (activeTab !== 'overview') return
     const controller = new AbortController()
 
@@ -550,6 +531,11 @@ function App() {
     return () => controller.abort()
   }, [activeTab, searchedId, mode, trendFilter, refreshTick, trendsRetryTick])
 
+  function handleModeChange(nextMode: QueueMode) {
+    setMode(nextMode)
+    setMatchOffset(0)
+  }
+
   function handleSelectAccount(nextId: string, label?: string) {
     const normalizedId = nextId.trim()
     if (!/^\d+$/.test(normalizedId)) {
@@ -563,6 +549,7 @@ function App() {
     setSyncNotice(null)
     setSyncError(null)
     setRemovedAccount(null)
+    setMatchOffset(0)
     setAccountId(normalizedId)
     setSearchedId(normalizedId)
 
@@ -592,17 +579,19 @@ function App() {
     const target = savedAccounts.find((item) => item.accountId === targetId)
     if (!target) return
 
+    const nextAccounts = savedAccounts.filter(
+      (item) => item.accountId !== targetId,
+    )
     setRemovedAccount(target)
-    setSavedAccounts((prev) => {
-      const next = prev.filter((item) => item.accountId !== targetId)
-      if (targetId === searchedId && next[0]) {
-        setSyncNotice(null)
-        setSyncError(null)
-        setAccountId(next[0].accountId)
-        setSearchedId(next[0].accountId)
-      }
-      return next
-    })
+    setSavedAccounts(nextAccounts)
+
+    if (targetId === searchedId && nextAccounts[0]) {
+      setSyncNotice(null)
+      setSyncError(null)
+      setMatchOffset(0)
+      setAccountId(nextAccounts[0].accountId)
+      setSearchedId(nextAccounts[0].accountId)
+    }
   }
 
   function handleUndoRemoveAccount() {
@@ -615,6 +604,26 @@ function App() {
       }
       return [restored, ...prev].slice(0, MAX_SAVED_ACCOUNTS)
     })
+  }
+
+  function handleMatchSortChange(col: MatchSortMetric) {
+    if (matchSortBy === col) {
+      setMatchSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'))
+    } else {
+      setMatchSortBy(col)
+      setMatchSortDir(col === 'deaths' ? 'asc' : 'desc')
+    }
+    setMatchOffset(0)
+  }
+
+  function handleResetMatchFilters() {
+    setMode('all')
+    setMatchResult('all')
+    setMatchSide('all')
+    setMatchParty('all')
+    setMatchHeroId(null)
+    setMatchWindow({ kind: 'days', days: 90 })
+    setMatchOffset(0)
   }
 
   async function handleSync() {
@@ -676,7 +685,7 @@ function App() {
           </button>
         </section>
       ) : loading ? (
-        activeTab === 'heroes' ? (
+        activeTab === 'heroes' || activeTab === 'matches' ? (
           <div className="overview-stack" aria-live="polite">
             <div className="heroes-loading-skeleton" aria-hidden="true">
               {[1, 2, 3, 4, 5, 6].map((row) => (
@@ -713,13 +722,57 @@ function App() {
             heroSearch={heroSearch}
             loading={poolLoading}
             error={poolError}
-            onModeChange={setMode}
+            onModeChange={handleModeChange}
             onSortChange={setPoolSortBy}
             onWindowChange={setPoolWindow}
             onAttrFilterChange={setAttrFilter}
             onMinGamesOnlyChange={setMinGamesOnly}
             onHeroSearchChange={setHeroSearch}
             onRetry={() => setPoolRetryTick((tick) => tick + 1)}
+          />
+        ) : activeTab === 'matches' ? (
+          <Matches
+            player={player}
+            matches={matches}
+            total={matchesTotal}
+            limit={MATCHES_PAGE_LIMIT}
+            offset={matchOffset}
+            heroOptions={matchHeroOptions}
+            mode={mode}
+            result={matchResult}
+            side={matchSide}
+            party={matchParty}
+            heroId={matchHeroId}
+            windowFilter={matchWindow}
+            sortBy={matchSortBy}
+            sortDir={matchSortDir}
+            loading={matchesLoading}
+            error={matchesError}
+            onModeChange={handleModeChange}
+            onResultChange={(next) => {
+              setMatchResult(next)
+              setMatchOffset(0)
+            }}
+            onSideChange={(next) => {
+              setMatchSide(next)
+              setMatchOffset(0)
+            }}
+            onPartyChange={(next) => {
+              setMatchParty(next)
+              setMatchOffset(0)
+            }}
+            onHeroIdChange={(next) => {
+              setMatchHeroId(next)
+              setMatchOffset(0)
+            }}
+            onWindowChange={(next) => {
+              setMatchWindow(next)
+              setMatchOffset(0)
+            }}
+            onSortChange={handleMatchSortChange}
+            onOffsetChange={setMatchOffset}
+            onResetFilters={handleResetMatchFilters}
+            onRetry={() => setMatchesRetryTick((tick) => tick + 1)}
           />
         ) : (
           <Overview
@@ -746,7 +799,7 @@ function App() {
             onTogglePinAccount={handleTogglePinAccount}
             onRemoveSavedAccount={handleRemoveSavedAccount}
             onUndoRemoveAccount={handleUndoRemoveAccount}
-            onModeChange={setMode}
+            onModeChange={handleModeChange}
             onTrendFilterChange={setTrendFilter}
             onHeroSortChange={setHeroSortBy}
             onHeroWindowChange={setHeroWindow}

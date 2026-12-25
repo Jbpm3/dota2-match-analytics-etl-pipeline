@@ -6,12 +6,19 @@ import type {
   HeroWindowFilter,
   InsightItem,
   InsightsResponse,
+  MatchesResponse,
+  MatchItem,
+  MatchPartyFilter,
+  MatchResultFilter,
+  MatchSideFilter,
+  MatchSortMetric,
   PaceBucket,
   PlayerProfile,
   PlayerSearchResponse,
   PlayerSearchResult,
   PlayerSummary,
   QueueMode,
+  SortDirection,
   SyncResponse,
   TrendFilter,
   TrendPoint,
@@ -224,6 +231,84 @@ function isPlayerSearchResponse(value: unknown): value is PlayerSearchResponse {
   )
 }
 
+function isMatchResultFilter(value: unknown): value is MatchResultFilter {
+  return value === 'all' || value === 'win' || value === 'loss'
+}
+
+function isMatchSideFilter(value: unknown): value is MatchSideFilter {
+  return value === 'all' || value === 'radiant' || value === 'dire'
+}
+
+function isMatchPartyFilter(value: unknown): value is MatchPartyFilter {
+  return value === 'all' || value === 'solo' || value === 'party'
+}
+
+function isMatchSortMetric(value: unknown): value is MatchSortMetric {
+  return (
+    value === 'date' ||
+    value === 'duration' ||
+    value === 'kills' ||
+    value === 'deaths' ||
+    value === 'assists' ||
+    value === 'kda'
+  )
+}
+
+function isSortDirection(value: unknown): value is SortDirection {
+  return value === 'asc' || value === 'desc'
+}
+
+function isBooleanOrNull(value: unknown): value is boolean | null {
+  return typeof value === 'boolean' || value === null
+}
+
+function isMatchItem(value: unknown): value is MatchItem {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.match_id === 'number' &&
+    typeof value.hero_id === 'number' &&
+    typeof value.hero_name === 'string' &&
+    isStringOrNull(value.hero_image) &&
+    isStringOrNull(value.primary_attr) &&
+    typeof value.player_slot === 'number' &&
+    (value.side === 'radiant' || value.side === 'dire') &&
+    typeof value.is_win === 'boolean' &&
+    (value.result === 'win' || value.result === 'loss') &&
+    typeof value.start_time === 'number' &&
+    typeof value.played_at === 'string' &&
+    isNumberOrNull(value.duration_seconds) &&
+    isNumberOrNull(value.lobby_type) &&
+    isNumberOrNull(value.game_mode) &&
+    typeof value.mode_label === 'string' &&
+    isNumberOrNull(value.party_size) &&
+    isBooleanOrNull(value.is_party) &&
+    isNumberOrNull(value.kills) &&
+    isNumberOrNull(value.deaths) &&
+    isNumberOrNull(value.assists) &&
+    isNumberOrNull(value.kda)
+  )
+}
+
+function isMatchesResponse(value: unknown): value is MatchesResponse {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.account_id === 'number' &&
+    isQueueMode(value.mode) &&
+    isMatchResultFilter(value.result) &&
+    isMatchSideFilter(value.side) &&
+    isMatchPartyFilter(value.party) &&
+    isNumberOrNull(value.hero_id) &&
+    isNumberOrNull(value.window_days) &&
+    isMatchSortMetric(value.sort_by) &&
+    isSortDirection(value.sort_dir) &&
+    typeof value.limit === 'number' &&
+    typeof value.offset === 'number' &&
+    typeof value.total === 'number' &&
+    Array.isArray(value.matches) &&
+    value.matches.every(isMatchItem)
+  )
+}
+
 async function requestJson<T>(
   url: string,
   guard: (value: unknown) => value is T,
@@ -359,6 +444,47 @@ export function searchPlayers(options: {
   return requestJson(
     `/api/players/search?${params.toString()}`,
     isPlayerSearchResponse,
+    { signal: options.signal },
+  )
+}
+
+export function fetchPlayerMatches(options: {
+  accountId: string
+  mode: QueueMode
+  result: MatchResultFilter
+  side: MatchSideFilter
+  party: MatchPartyFilter
+  heroId: number | null
+  window: HeroWindowFilter
+  sortBy: MatchSortMetric
+  sortDir: SortDirection
+  limit?: number
+  offset?: number
+  signal?: AbortSignal
+}): Promise<MatchesResponse> {
+  const params = new URLSearchParams({
+    mode: options.mode,
+    result: options.result,
+    side: options.side,
+    party: options.party,
+    sort_by: options.sortBy,
+    sort_dir: options.sortDir,
+    limit: String(options.limit ?? 25),
+    offset: String(options.offset ?? 0),
+  })
+
+  if (options.heroId !== null && options.heroId > 0) {
+    params.set('hero_id', String(options.heroId))
+  }
+  if (options.window.kind === 'all') {
+    params.set('all_time', 'true')
+  } else {
+    params.set('days', String(options.window.days))
+  }
+
+  return requestJson(
+    `/api/players/${options.accountId}/matches?${params.toString()}`,
+    isMatchesResponse,
     { signal: options.signal },
   )
 }

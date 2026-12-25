@@ -24,17 +24,18 @@ function Navbar({ activeTab, onTabChange }: NavbarProps) {
       >
         Heroes
       </button>
-      <span
-        className="navbar-link navbar-link-disabled"
-        aria-disabled="true"
-        title="Upcoming in Phase 4"
+      <button
+        type="button"
+        className={`navbar-link${activeTab === 'matches' ? ' active' : ''}`}
+        aria-current={activeTab === 'matches' ? 'page' : undefined}
+        onClick={() => onTabChange('matches')}
       >
         Matches
-      </span>
+      </button>
       <span
         className="navbar-link navbar-link-disabled"
         aria-disabled="true"
-        title="Upcoming in Phase 4"
+        title="Upcoming in Phase 4C"
       >
         Insights
       </span>

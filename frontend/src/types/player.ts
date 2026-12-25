@@ -1,8 +1,24 @@
-export type AppTab = 'overview' | 'heroes'
+export type AppTab = 'overview' | 'heroes' | 'matches'
 
 export type AttributeFilter = 'all' | 'str' | 'agi' | 'int' | 'uni'
 
 export type QueueMode = 'all' | 'ranked' | 'unranked' | 'turbo'
+
+export type MatchResultFilter = 'all' | 'win' | 'loss'
+
+export type MatchSideFilter = 'all' | 'radiant' | 'dire'
+
+export type MatchPartyFilter = 'all' | 'solo' | 'party'
+
+export type MatchSortMetric =
+  | 'date'
+  | 'duration'
+  | 'kills'
+  | 'deaths'
+  | 'assists'
+  | 'kda'
+
+export type SortDirection = 'asc' | 'desc'
 
 export type HeroSortMetric =
   | 'win_rate'
@@ -146,6 +162,46 @@ export type SavedAccount = {
   accountId: string
   label: string
   pinned: boolean
+}
+
+export type MatchItem = {
+  match_id: number
+  hero_id: number
+  hero_name: string
+  hero_image: string | null
+  primary_attr: string | null
+  player_slot: number
+  side: 'radiant' | 'dire'
+  is_win: boolean
+  result: 'win' | 'loss'
+  start_time: number
+  played_at: string
+  duration_seconds: number | null
+  lobby_type: number | null
+  game_mode: number | null
+  mode_label: string
+  party_size: number | null
+  is_party: boolean | null
+  kills: number | null
+  deaths: number | null
+  assists: number | null
+  kda: number | null
+}
+
+export type MatchesResponse = {
+  account_id: number
+  mode: QueueMode
+  result: MatchResultFilter
+  side: MatchSideFilter
+  party: MatchPartyFilter
+  hero_id: number | null
+  window_days: number | null
+  sort_by: MatchSortMetric
+  sort_dir: SortDirection
+  limit: number
+  offset: number
+  total: number
+  matches: MatchItem[]
 }
 
 export type TrendFilter =
