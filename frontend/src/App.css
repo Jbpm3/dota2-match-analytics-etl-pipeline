@@ -255,6 +255,147 @@
   opacity: 0.7;
 }
 
+/* Search-first Landing page */
+.landing-shell {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 64px 0 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.landing-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.landing-title {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.12;
+}
+
+.landing-subtitle {
+  margin: 0;
+  color: var(--color-text-soft);
+  font-size: 14px;
+}
+
+.player-search-landing {
+  width: 100%;
+}
+
+.player-search-landing .search-control input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 44px;
+  font-size: 15px;
+}
+
+.player-search-landing .search-control button {
+  height: 44px;
+  padding: 0 18px;
+}
+
+.player-search-landing .search-dropdown {
+  left: 0;
+  right: 0;
+  width: 100%;
+}
+
+.landing-error {
+  padding: 10px 12px;
+  border: 1px solid var(--color-loss);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-error-surface);
+  color: var(--color-loss);
+  font-size: 12.5px;
+}
+
+.landing-saved-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: -10px;
+}
+
+.landing-capabilities {
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+
+.landing-cap-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.landing-cap-table thead tr {
+  background-color: var(--color-table-head);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.landing-cap-table th {
+  padding: 9px 14px;
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.landing-cap-table th.col-view {
+  width: 112px;
+}
+
+.landing-cap-table tbody tr {
+  border-top: 1px solid var(--color-row-border);
+}
+
+.landing-cap-table tbody tr:nth-child(odd) {
+  background-color: var(--color-card);
+}
+
+.landing-cap-table tbody tr:nth-child(even) {
+  background-color: var(--color-card-alt);
+}
+
+.landing-cap-table td {
+  padding: 10px 14px;
+  vertical-align: top;
+  color: var(--color-text-soft);
+}
+
+.landing-cap-table td.cap-view {
+  color: var(--color-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .landing-shell {
+    padding: 36px 0 24px;
+    gap: 20px;
+  }
+
+  .landing-title {
+    font-size: 26px;
+  }
+
+  .player-search-landing .search-control input {
+    font-size: 16px;
+  }
+
+  .landing-cap-table th.col-view {
+    width: 88px;
+  }
+}
+
 /* Overview stack */
 .overview-stack {
   display: flex;

@@ -3,11 +3,15 @@ import type { AppTab } from '../../types/player'
 type NavbarProps = {
   activeTab: AppTab
   onTabChange: (tab: AppTab) => void
+  onGoHome: () => void
 }
 
-function Navbar({ activeTab, onTabChange }: NavbarProps) {
+function Navbar({ activeTab, onTabChange, onGoHome }: NavbarProps) {
   return (
     <nav className="navbar" aria-label="Main navigation">
+      <button type="button" className="navbar-link" onClick={onGoHome}>
+        Home
+      </button>
       <button
         type="button"
         className={`navbar-link${activeTab === 'overview' ? ' active' : ''}`}

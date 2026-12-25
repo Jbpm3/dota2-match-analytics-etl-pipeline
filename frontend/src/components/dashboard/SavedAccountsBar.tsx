@@ -2,7 +2,7 @@ import type { SavedAccount } from '../../types/player'
 
 type SavedAccountsBarProps = {
   accounts: SavedAccount[]
-  activeAccountId: string
+  activeAccountId: string | null
   onSelect: (accountId: string) => void
   onTogglePin: (accountId: string) => void
   onRemove: (accountId: string) => void
@@ -88,17 +88,15 @@ function SavedAccountsBar({
               {account.label}
             </button>
 
-            {accounts.length > 1 && (
-              <button
-                type="button"
-                className="saved-remove-btn"
-                aria-label={`Remove ${account.label}`}
-                title="Remove from saved accounts"
-                onClick={() => onRemove(account.accountId)}
-              >
-                <CloseIcon />
-              </button>
-            )}
+            <button
+              type="button"
+              className="saved-remove-btn"
+              aria-label={`Remove ${account.label}`}
+              title="Remove from saved accounts"
+              onClick={() => onRemove(account.accountId)}
+            >
+              <CloseIcon />
+            </button>
           </div>
         )
       })}

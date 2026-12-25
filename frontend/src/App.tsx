@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Navbar from './components/layout/Navbar'
 import PlayerSearch from './components/layout/PlayerSearch'
 import Heroes from './pages/Heroes'
 import Insights from './pages/Insights'
+import Landing from './pages/Landing'
 import Matches from './pages/Matches'
 import Overview from './pages/Overview'
 import {
@@ -35,13 +36,21 @@ import type {
   TrendFilter,
   TrendPoint,
 } from './types/player'
-import { buildUrlSearchParams, readInitialUrlState } from './utils/urlState'
+import {
+  buildUrlSearchParams,
+  normalizeAccountIdParam,
+  readInitialUrlState,
+} from './utils/urlState'
 import './App.css'
 
-const DEFAULT_ACCOUNT_ID = '909467283'
 const STORAGE_KEY = 'roshan_saved_accounts_v1'
 const MAX_SAVED_ACCOUNTS = 8
 const MATCHES_PAGE_LIMIT = 25
+
+function formatUrlFromParams(params: URLSearchParams): string {
+  const query = params.toString()
+  return query ? `${window.location.pathname}?${query}` : window.location.pathname
+}
 
 function isSavedAccount(value: unknown): value is SavedAccount {
   return (
@@ -63,23 +72,14 @@ function loadSavedAccounts(): SavedAccount[] {
     if (raw) {
       const parsed: unknown = JSON.parse(raw)
       if (Array.isArray(parsed)) {
-        const valid = parsed.filter(isSavedAccount)
-        if (valid.length > 0) {
-          return valid.slice(0, MAX_SAVED_ACCOUNTS)
-        }
+        return parsed.filter(isSavedAccount).slice(0, MAX_SAVED_ACCOUNTS)
       }
     }
   } catch {
     // Ignore storage read failures in restricted contexts.
   }
 
-  return [
-    {
-      accountId: DEFAULT_ACCOUNT_ID,
-      label: `Account ${DEFAULT_ACCOUNT_ID.slice(-4)}`,
-      pinned: true,
-    },
-  ]
+  return []
 }
 
 function persistSavedAccounts(accounts: SavedAccount[]): void {
@@ -93,13 +93,13 @@ function persistSavedAccounts(accounts: SavedAccount[]): void {
 function App() {
   const [savedAccounts, setSavedAccounts] =
     useState<SavedAccount[]>(loadSavedAccounts)
-  const [initialState] = useState(() =>
-    readInitialUrlState(savedAccounts[0]?.accountId ?? DEFAULT_ACCOUNT_ID),
-  )
+  const [initialState] = useState(() => readInitialUrlState())
 
   const [activeTab, setActiveTab] = useState<AppTab>(initialState.tab)
-  const [accountId, setAccountId] = useState(initialState.accountId)
-  const [searchedId, setSearchedId] = useState(initialState.accountId)
+  const [accountId, setAccountId] = useState(initialState.accountId ?? '')
+  const [searchedId, setSearchedId] = useState<string | null>(
+    initialState.accountId,
+  )
   const [mode, setMode] = useState<QueueMode>(initialState.mode)
   const [trendFilter, setTrendFilter] = useState<TrendFilter>(
     initialState.trendFilter,
@@ -191,7 +191,7 @@ function App() {
     'week',
   )
 
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(initialState.accountId !== null)
   const [trendsLoading, setTrendsLoading] = useState(true)
   const [trendsError, setTrendsError] = useState<string | null>(null)
   const [heroesLoading, setHeroesLoading] = useState(true)
@@ -216,13 +216,8 @@ function App() {
   const [removedAccount, setRemovedAccount] = useState<SavedAccount | null>(
     null,
   )
-  const fallbackAccountIdRef = useRef(
-    savedAccounts[0]?.accountId ?? DEFAULT_ACCOUNT_ID,
-  )
 
   useEffect(() => {
-    fallbackAccountIdRef.current =
-      savedAccounts[0]?.accountId ?? DEFAULT_ACCOUNT_ID
     persistSavedAccounts(savedAccounts)
   }, [savedAccounts])
 
@@ -248,7 +243,7 @@ function App() {
       insightsWindow,
       insightsTzMode,
     })
-    const nextUrl = `${window.location.pathname}?${params.toString()}`
+    const nextUrl = formatUrlFromParams(params)
     const currentUrl = `${window.location.pathname}${window.location.search}`
     if (nextUrl !== currentUrl) {
       window.history.replaceState(null, '', nextUrl)
@@ -277,10 +272,17 @@ function App() {
 
   useEffect(() => {
     function handlePopState() {
-      const next = readInitialUrlState(fallbackAccountIdRef.current)
+      const next = readInitialUrlState()
       setActiveTab(next.tab)
-      setAccountId(next.accountId)
+      setAccountId(next.accountId ?? '')
       setSearchedId(next.accountId)
+      if (next.accountId === null) {
+        setPlayer(null)
+        setError(null)
+        setSyncNotice(null)
+        setSyncError(null)
+        setLoading(false)
+      }
       setMode(next.mode)
       setTrendFilter(next.trendFilter)
       setPoolSortBy(next.poolSortBy)
@@ -305,6 +307,8 @@ function App() {
   }, [])
 
   useEffect(() => {
+    if (!searchedId) return
+    const currentId = searchedId
     const controller = new AbortController()
 
     async function loadSummary() {
@@ -313,7 +317,7 @@ function App() {
 
       try {
         const summaryData = await fetchPlayerSummary({
-          accountId: searchedId,
+          accountId: currentId,
           mode,
           signal: controller.signal,
         })
@@ -322,20 +326,20 @@ function App() {
 
         const resolvedLabel =
           summaryData.profile?.persona_name?.trim() ||
-          `Account ${searchedId.slice(-4)}`
+          `Account ${currentId.slice(-4)}`
 
         setSavedAccounts((prev) => {
-          const existing = prev.find((item) => item.accountId === searchedId)
+          const existing = prev.find((item) => item.accountId === currentId)
           if (existing) {
             if (existing.label === resolvedLabel) return prev
             return prev.map((item) =>
-              item.accountId === searchedId
+              item.accountId === currentId
                 ? { ...item, label: resolvedLabel }
                 : item,
             )
           }
           return [
-            { accountId: searchedId, label: resolvedLabel, pinned: false },
+            { accountId: currentId, label: resolvedLabel, pinned: false },
             ...prev,
           ].slice(0, MAX_SAVED_ACCOUNTS)
         })
@@ -349,7 +353,7 @@ function App() {
         setError(
           err instanceof Error
             ? err.message
-            : `Could not reach the analytics API for account ${searchedId}. Check that the server is running and retry.`,
+            : `Could not reach the analytics API for account ${currentId}. Check that the server is running and retry.`,
         )
       } finally {
         if (!controller.signal.aborted) {
@@ -363,7 +367,8 @@ function App() {
   }, [searchedId, mode, refreshTick])
 
   useEffect(() => {
-    if (activeTab !== 'overview') return
+    if (!searchedId || activeTab !== 'overview') return
+    const currentId = searchedId
     const controller = new AbortController()
 
     async function loadInsights() {
@@ -371,7 +376,7 @@ function App() {
       setInsightsError(null)
       try {
         const insightsData = await fetchPlayerInsights({
-          accountId: searchedId,
+          accountId: currentId,
           days: 90,
           mode,
           signal: controller.signal,
@@ -385,7 +390,7 @@ function App() {
         setInsightsError(
           err instanceof Error
             ? err.message
-            : `Failed to fetch match patterns for account ${searchedId}.`,
+            : `Failed to fetch match patterns for account ${currentId}.`,
         )
       } finally {
         if (!controller.signal.aborted) {
@@ -399,7 +404,8 @@ function App() {
   }, [activeTab, searchedId, mode, refreshTick, insightsRetryTick])
 
   useEffect(() => {
-    if (activeTab !== 'overview') return
+    if (!searchedId || activeTab !== 'overview') return
+    const currentId = searchedId
     const controller = new AbortController()
 
     async function loadHeroes() {
@@ -407,7 +413,7 @@ function App() {
       setHeroesError(null)
       try {
         const data = await fetchPlayerHeroes({
-          accountId: searchedId,
+          accountId: currentId,
           window: heroWindow,
           sortBy: heroSortBy,
           minMatches: 3,
@@ -424,7 +430,7 @@ function App() {
         setHeroesError(
           err instanceof Error
             ? err.message
-            : `Failed to fetch hero performance for account ${searchedId}.`,
+            : `Failed to fetch hero performance for account ${currentId}.`,
         )
       } finally {
         if (!controller.signal.aborted) {
@@ -446,7 +452,8 @@ function App() {
   ])
 
   useEffect(() => {
-    if (activeTab !== 'heroes') return
+    if (!searchedId || activeTab !== 'heroes') return
+    const currentId = searchedId
     const controller = new AbortController()
 
     async function loadHeroPool() {
@@ -454,7 +461,7 @@ function App() {
       setPoolError(null)
       try {
         const data = await fetchPlayerHeroes({
-          accountId: searchedId,
+          accountId: currentId,
           window: poolWindow,
           sortBy: poolSortBy,
           minMatches: 3,
@@ -471,7 +478,7 @@ function App() {
         setPoolError(
           err instanceof Error
             ? err.message
-            : `Failed to fetch hero pool for account ${searchedId}.`,
+            : `Failed to fetch hero pool for account ${currentId}.`,
         )
       } finally {
         if (!controller.signal.aborted) {
@@ -493,14 +500,15 @@ function App() {
   ])
 
   useEffect(() => {
-    if (activeTab !== 'matches') return
+    if (!searchedId || activeTab !== 'matches') return
+    const currentId = searchedId
     const controller = new AbortController()
 
     async function loadMatchHeroOptions() {
       setMatchHeroOptionsError(null)
       try {
         const data = await fetchPlayerHeroes({
-          accountId: searchedId,
+          accountId: currentId,
           window: { kind: 'all' },
           sortBy: 'matches',
           minMatches: 1,
@@ -527,7 +535,8 @@ function App() {
   }, [activeTab, searchedId, refreshTick])
 
   useEffect(() => {
-    if (activeTab !== 'matches') return
+    if (!searchedId || activeTab !== 'matches') return
+    const currentId = searchedId
     const controller = new AbortController()
 
     async function loadMatches() {
@@ -535,7 +544,7 @@ function App() {
       setMatchesError(null)
       try {
         const data = await fetchPlayerMatches({
-          accountId: searchedId,
+          accountId: currentId,
           mode,
           result: matchResult,
           side: matchSide,
@@ -559,7 +568,7 @@ function App() {
         setMatchesError(
           err instanceof Error
             ? err.message
-            : `Failed to fetch match history for account ${searchedId}.`,
+            : `Failed to fetch match history for account ${currentId}.`,
         )
       } finally {
         if (!controller.signal.aborted) {
@@ -587,7 +596,8 @@ function App() {
   ])
 
   useEffect(() => {
-    if (activeTab !== 'insights') return
+    if (!searchedId || activeTab !== 'insights') return
+    const currentId = searchedId
     const controller = new AbortController()
     const resolvedTz = insightsTzMode === 'utc' ? 'UTC' : localTz
 
@@ -596,7 +606,7 @@ function App() {
       setInsightsBreakdownError(null)
       try {
         const data = await fetchPlayerInsightsBreakdown({
-          accountId: searchedId,
+          accountId: currentId,
           mode,
           window: insightsWindow,
           tz: resolvedTz,
@@ -614,7 +624,7 @@ function App() {
         ) {
           try {
             const fallbackData = await fetchPlayerInsightsBreakdown({
-              accountId: searchedId,
+              accountId: currentId,
               mode,
               window: insightsWindow,
               tz: 'UTC',
@@ -633,7 +643,7 @@ function App() {
             setInsightsBreakdownError(
               fallbackErr instanceof Error
                 ? fallbackErr.message
-                : `Failed to fetch insights breakdown for account ${searchedId}.`,
+                : `Failed to fetch insights breakdown for account ${currentId}.`,
             )
             return
           }
@@ -642,7 +652,7 @@ function App() {
         setInsightsBreakdownError(
           err instanceof Error
             ? err.message
-            : `Failed to fetch insights breakdown for account ${searchedId}.`,
+            : `Failed to fetch insights breakdown for account ${currentId}.`,
         )
       } finally {
         if (!controller.signal.aborted) {
@@ -665,7 +675,8 @@ function App() {
   ])
 
   useEffect(() => {
-    if (activeTab !== 'overview') return
+    if (!searchedId || activeTab !== 'overview') return
+    const currentId = searchedId
     const controller = new AbortController()
 
     async function loadTrends() {
@@ -673,7 +684,7 @@ function App() {
       setTrendsError(null)
       try {
         const data = await fetchPlayerTrends({
-          accountId: searchedId,
+          accountId: currentId,
           filter: trendFilter,
           mode,
           signal: controller.signal,
@@ -688,7 +699,7 @@ function App() {
         setTrendsError(
           err instanceof Error
             ? err.message
-            : `Failed to fetch win rate trends for account ${searchedId}.`,
+            : `Failed to fetch win rate trends for account ${currentId}.`,
         )
       } finally {
         if (!controller.signal.aborted) {
@@ -705,10 +716,11 @@ function App() {
     nextTab: AppTab,
     nextHeroId: number | null,
     nextOffset = nextHeroId !== matchHeroId ? 0 : matchOffset,
+    nextSearchedId: string | null = searchedId,
   ) {
     const params = buildUrlSearchParams({
       activeTab: nextTab,
-      searchedId,
+      searchedId: nextSearchedId,
       mode,
       trendFilter,
       poolSortBy,
@@ -727,7 +739,7 @@ function App() {
       insightsWindow,
       insightsTzMode,
     })
-    const nextUrl = `${window.location.pathname}?${params.toString()}`
+    const nextUrl = formatUrlFromParams(params)
     const currentUrl = `${window.location.pathname}${window.location.search}`
     if (nextUrl !== currentUrl) {
       window.history.pushState(null, '', nextUrl)
@@ -738,6 +750,23 @@ function App() {
     if (nextTab === activeTab) return
     pushNavigationState(nextTab, matchHeroId)
     setActiveTab(nextTab)
+  }
+
+  function handleGoHome() {
+    const currentUrl = `${window.location.pathname}${window.location.search}`
+    if (currentUrl !== window.location.pathname) {
+      window.history.pushState(null, '', window.location.pathname)
+    }
+    setSearchedId(null)
+    setAccountId('')
+    setActiveTab('overview')
+    setPlayer(null)
+    setError(null)
+    setSyncNotice(null)
+    setSyncError(null)
+    setMatchHeroId(null)
+    setMatchOffset(0)
+    setLoading(false)
   }
 
   function handleInspectHeroMatches(targetHeroId: number) {
@@ -753,12 +782,19 @@ function App() {
   }
 
   function handleSelectAccount(nextId: string, label?: string) {
-    const normalizedId = nextId.trim()
-    if (!/^\d+$/.test(normalizedId)) {
+    const normalizedId = normalizeAccountIdParam(nextId)
+    if (!normalizedId) {
       setError(
         'Enter a valid numeric Dota 2 Friend ID or pick a player from search.',
       )
       return
+    }
+
+    const nextTab: AppTab = searchedId === null ? 'overview' : activeTab
+    const isAccountChange = normalizedId !== searchedId
+    if (isAccountChange) {
+      pushNavigationState(nextTab, null, 0, normalizedId)
+      setLoading(true)
     }
 
     setError(null)
@@ -767,6 +803,9 @@ function App() {
     setRemovedAccount(null)
     setMatchHeroId(null)
     setMatchOffset(0)
+    if (searchedId === null) {
+      setActiveTab('overview')
+    }
     setAccountId(normalizedId)
     setSearchedId(normalizedId)
 
@@ -802,13 +841,24 @@ function App() {
     setRemovedAccount(target)
     setSavedAccounts(nextAccounts)
 
-    if (targetId === searchedId && nextAccounts[0]) {
+    if (targetId === searchedId) {
+      const nextActiveId = nextAccounts[0]?.accountId ?? null
       setSyncNotice(null)
       setSyncError(null)
       setMatchHeroId(null)
       setMatchOffset(0)
-      setAccountId(nextAccounts[0].accountId)
-      setSearchedId(nextAccounts[0].accountId)
+      if (nextActiveId === null) {
+        setSearchedId(null)
+        setAccountId('')
+        setActiveTab('overview')
+        setPlayer(null)
+        setError(null)
+        setLoading(false)
+      } else {
+        setAccountId(nextActiveId)
+        setSearchedId(nextActiveId)
+        setLoading(true)
+      }
     }
   }
 
@@ -845,14 +895,15 @@ function App() {
   }
 
   async function handleSync() {
-    if (syncing) return
+    if (syncing || !searchedId) return
+    const currentId = searchedId
     setSyncing(true)
     setSyncNotice(null)
     setSyncError(null)
 
     try {
       const result = await syncPlayerAccount({
-        accountId: searchedId,
+        accountId: currentId,
         days: 90,
       })
       const addedText =
@@ -873,18 +924,37 @@ function App() {
   }
 
   return (
-    <main className="app-shell" id={activeTab}>
-      <header className="topbar">
-        <Navbar activeTab={activeTab} onTabChange={handleTabChange} />
-        <PlayerSearch
+    <main className="app-shell" id={searchedId === null ? 'landing' : activeTab}>
+      {searchedId !== null && (
+        <header className="topbar">
+          <Navbar
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            onGoHome={handleGoHome}
+          />
+          <PlayerSearch
+            accountId={accountId}
+            loading={loading}
+            onAccountIdChange={setAccountId}
+            onSelectAccount={handleSelectAccount}
+          />
+        </header>
+      )}
+
+      {searchedId === null ? (
+        <Landing
           accountId={accountId}
           loading={loading}
+          error={error}
+          savedAccounts={savedAccounts}
+          removedAccount={removedAccount}
           onAccountIdChange={setAccountId}
           onSelectAccount={handleSelectAccount}
+          onTogglePinAccount={handleTogglePinAccount}
+          onRemoveSavedAccount={handleRemoveSavedAccount}
+          onUndoRemoveAccount={handleUndoRemoveAccount}
         />
-      </header>
-
-      {error ? (
+      ) : error ? (
         <section className="surface-flat feedback-card error-card" role="alert">
           <div className="feedback-body">
             <h2>Unable to load player data</h2>

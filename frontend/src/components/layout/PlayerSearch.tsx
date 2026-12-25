@@ -7,31 +7,14 @@ import {
 } from 'react'
 import { searchPlayers } from '../../services/playerApi'
 import type { PlayerSearchResult } from '../../types/player'
-
-const STEAM64_BASE = 76561197960265728n
+import { normalizeAccountIdParam } from '../../utils/urlState'
 
 type PlayerSearchProps = {
   accountId: string
   loading: boolean
+  variant?: 'topbar' | 'landing'
   onAccountIdChange: (value: string) => void
   onSelectAccount: (accountId: string, label?: string) => void
-}
-
-function normalizeNumericAccountId(raw: string): string | null {
-  const trimmed = raw.trim()
-  if (!/^\d+$/.test(trimmed)) return null
-
-  try {
-    const parsed = BigInt(trimmed)
-    if (parsed <= 0n) return null
-    if (parsed > STEAM64_BASE) {
-      const converted = parsed - STEAM64_BASE
-      return converted > 0n ? converted.toString() : null
-    }
-    return trimmed
-  } catch {
-    return null
-  }
 }
 
 function formatLastMatch(iso: string | null): string {
@@ -64,6 +47,7 @@ function getInitials(name: string): string {
 function PlayerSearch({
   accountId,
   loading,
+  variant = 'topbar',
   onAccountIdChange,
   onSelectAccount,
 }: PlayerSearchProps) {
@@ -151,7 +135,7 @@ function PlayerSearch({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const numericId = normalizeNumericAccountId(accountId)
+    const numericId = normalizeAccountIdParam(accountId)
     if (numericId) {
       setDropdownOpen(false)
       setSearchError(null)
@@ -209,7 +193,11 @@ function PlayerSearch({
   return (
     <form
       ref={containerRef}
-      className="player-search"
+      className={
+        variant === 'landing'
+          ? 'player-search player-search-landing'
+          : 'player-search'
+      }
       onSubmit={handleSubmit}
       role="search"
       autoComplete="off"

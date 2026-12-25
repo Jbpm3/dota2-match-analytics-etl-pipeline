@@ -14,9 +14,34 @@ import type {
 } from '../types/player'
 import { isHeroSortMetric } from './heroMeta'
 
+export const STEAM64_BASE = 76561197960265728n
+const MAX_UINT32 = 4_294_967_295n
+
+export function normalizeAccountIdParam(raw: string | null): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed)) return null
+
+  try {
+    const parsed = BigInt(trimmed)
+    if (parsed >= 1n && parsed <= MAX_UINT32) {
+      return parsed.toString()
+    }
+    if (parsed > STEAM64_BASE) {
+      const converted = parsed - STEAM64_BASE
+      if (converted >= 1n && converted <= MAX_UINT32) {
+        return converted.toString()
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
 export type InitialUrlState = {
   tab: AppTab
-  accountId: string
+  accountId: string | null
   mode: QueueMode
   trendFilter: TrendFilter
   poolSortBy: HeroSortMetric
@@ -146,16 +171,12 @@ function parseTrendFilter(params: URLSearchParams): TrendFilter {
   return { kind: 'preset', days: 90 }
 }
 
-export function readInitialUrlState(
-  fallbackAccountId: string,
-): InitialUrlState {
+export function readInitialUrlState(): InitialUrlState {
   const params = new URLSearchParams(window.location.search)
   const rawTab = params.get('tab')
   const tab: AppTab = isAppTab(rawTab) ? rawTab : 'overview'
 
-  const rawAccount = params.get('account')
-  const accountId =
-    rawAccount && /^\d+$/.test(rawAccount) ? rawAccount : fallbackAccountId
+  const accountId = normalizeAccountIdParam(params.get('account'))
 
   const rawMode = params.get('mode')
   const mode: QueueMode = isQueueMode(rawMode) ? rawMode : 'all'
@@ -237,7 +258,7 @@ export function readInitialUrlState(
 
 export function buildUrlSearchParams(state: {
   activeTab: AppTab
-  searchedId: string
+  searchedId: string | null
   mode: QueueMode
   trendFilter: TrendFilter
   poolSortBy: HeroSortMetric
@@ -257,6 +278,9 @@ export function buildUrlSearchParams(state: {
   insightsTzMode: InsightsTzMode
 }): URLSearchParams {
   const params = new URLSearchParams()
+  if (state.searchedId === null) {
+    return params
+  }
   if (state.activeTab !== 'overview') {
     params.set('tab', state.activeTab)
   }
