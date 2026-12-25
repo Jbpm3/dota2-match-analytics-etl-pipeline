@@ -3,6 +3,7 @@ from datetime import date, datetime
 import logging
 import threading
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import FastAPI, HTTPException, Path, Query
 import psycopg
@@ -16,6 +17,7 @@ from load import load_matches, upsert_player_profile
 from queries import (
     get_hero_performance,
     get_player_insights,
+    get_player_insights_breakdown,
     get_player_matches,
     get_player_summary,
     get_sync_status,
@@ -208,6 +210,93 @@ class InsightsResponse(BaseModel):
     mode: QueueMode
     days: int
     insights: list[InsightItemResponse]
+
+
+class InsightsSummaryResponse(BaseModel):
+    total_matches: int
+    wins: int
+    losses: int
+    win_rate: float
+
+
+class ActivityDayResponse(BaseModel):
+    date: str
+    matches_played: int
+    wins: int
+    losses: int
+    win_rate: float | None
+
+
+class TimeOfDayBucketResponse(BaseModel):
+    key: Literal["morning", "afternoon", "evening", "late_night"]
+    label: str
+    hours_label: str
+    matches_played: int
+    wins: int
+    losses: int
+    win_rate: float | None
+
+
+class GamePaceSplitResponse(BaseModel):
+    key: Literal["fast", "mid", "late"]
+    label: str
+    matches_played: int
+    wins: int
+    losses: int
+    win_rate: float | None
+    avg_duration_seconds: int | None
+
+
+class SplitStatResponse(BaseModel):
+    key: str
+    label: str
+    matches_played: int
+    wins: int
+    losses: int
+    win_rate: float | None
+
+
+class PartySplitResponse(BaseModel):
+    solo: SplitStatResponse
+    party: SplitStatResponse
+    unknown_matches: int
+
+
+class LobbySplitsResponse(BaseModel):
+    side: list[SplitStatResponse]
+    party: PartySplitResponse
+    modes: list[SplitStatResponse]
+
+
+class InsightHeroItemResponse(BaseModel):
+    hero_id: int
+    hero_name: str
+    hero_image: str | None
+    primary_attr: str | None
+    matches_played: int
+    wins: int
+    losses: int
+    net_wins: int
+    win_rate: float
+
+
+class HeroPoolInsightsResponse(BaseModel):
+    climbers: list[InsightHeroItemResponse]
+    traps: list[InsightHeroItemResponse]
+
+
+class InsightsBreakdownResponse(BaseModel):
+    account_id: int
+    mode: QueueMode
+    window_days: int | None
+    tz: str
+    summary: InsightsSummaryResponse
+    activity_calendar: list[ActivityDayResponse]
+    time_of_day: list[TimeOfDayBucketResponse]
+    game_pace: list[GamePaceSplitResponse]
+    lobby_splits: LobbySplitsResponse
+    streak_outcomes: list[SplitStatResponse]
+    hero_pool: HeroPoolInsightsResponse
 
 
 class SyncResponse(BaseModel):
@@ -492,5 +581,40 @@ def player_insights(
             "days": days,
             "insights": insights,
         }
+    except Exception as exc:
+        _raise_upstream_error(exc)
+
+
+@app.get(
+    "/api/players/{account_id}/insights/breakdown",
+    response_model=InsightsBreakdownResponse,
+)
+def player_insights_breakdown(
+    account_id: AccountIdPath,
+    days: int | None = Query(default=90, ge=1, le=365),
+    all_time: bool = Query(default=False),
+    mode: QueueMode = Query(default="all"),
+    tz: str = Query(default="UTC"),
+):
+    tz_candidate = tz.strip()
+    if not tz_candidate:
+        raise HTTPException(status_code=422, detail="Unknown IANA timezone.")
+    try:
+        tz_info = ZoneInfo(tz_candidate)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Unknown IANA timezone.",
+        ) from exc
+
+    effective_days = None if all_time else days
+    _ensure_player_synced(account_id)
+    try:
+        return get_player_insights_breakdown(
+            account_id,
+            days=effective_days,
+            mode=mode,
+            tz=tz_info.key or "UTC",
+        )
     except Exception as exc:
         _raise_upstream_error(exc)

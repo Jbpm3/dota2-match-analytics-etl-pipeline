@@ -47,6 +47,10 @@ def _acquire_connection() -> psycopg.Connection:
         except queue.Empty:
             break
         if conn.closed or conn.broken:
+            try:
+                conn.close()
+            except Exception:
+                pass
             continue
         return conn
 

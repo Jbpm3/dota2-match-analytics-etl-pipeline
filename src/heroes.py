@@ -6,7 +6,14 @@ from database import get_connection
 
 STEAM_CDN_BASE = "https://cdn.cloudflare.steamstatic.com"
 _heroes_lock = threading.Lock()
-_heroes_fresh_until: datetime | None = None
+_heroes_fetched_at: datetime | None = None
+
+
+def _is_cache_fresh(now: datetime, max_age_hours: float) -> bool:
+    return (
+        _heroes_fetched_at is not None
+        and now < _heroes_fetched_at + timedelta(hours=max_age_hours)
+    )
 
 
 def fetch_hero_names():
@@ -57,14 +64,14 @@ def fetch_hero_image(hero_id):
 
 
 def sync_heroes_if_stale(max_age_hours=24):
-    global _heroes_fresh_until
+    global _heroes_fetched_at
     now = datetime.now(timezone.utc)
-    if _heroes_fresh_until is not None and now < _heroes_fresh_until:
+    if _is_cache_fresh(now, max_age_hours):
         return 0
 
     with _heroes_lock:
         now = datetime.now(timezone.utc)
-        if _heroes_fresh_until is not None and now < _heroes_fresh_until:
+        if _is_cache_fresh(now, max_age_hours):
             return 0
 
         cutoff = now - timedelta(hours=max_age_hours)
@@ -77,7 +84,7 @@ def sync_heroes_if_stale(max_age_hours=24):
                 last_updated = row[1] if row else None
 
                 if count > 0 and last_updated is not None and last_updated >= cutoff:
-                    _heroes_fresh_until = last_updated + timedelta(hours=max_age_hours)
+                    _heroes_fetched_at = last_updated
                     return count
 
                 rows = fetch_hero_catalog()
@@ -102,7 +109,5 @@ def sync_heroes_if_stale(max_age_hours=24):
                     """,
                     rows,
                 )
-                _heroes_fresh_until = datetime.now(timezone.utc) + timedelta(
-                    hours=max_age_hours
-                )
+                _heroes_fetched_at = datetime.now(timezone.utc)
                 return len(rows)

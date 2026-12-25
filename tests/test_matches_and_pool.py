@@ -69,7 +69,7 @@ class MatchesQueryTests(unittest.TestCase):
 
     def test_get_player_matches_sql_predicates_and_param_binding(self):
         conn, cursor = _mock_pool_connection(
-            {"fetchone": [(0,)], "fetchall": [[]]}
+            {"fetchone": [(25,)], "fetchall": [[]]}
         )
         with patch.object(queries, "get_connection", return_value=conn):
             total, matches = queries.get_player_matches(
@@ -86,15 +86,16 @@ class MatchesQueryTests(unittest.TestCase):
                 offset=20,
             )
 
-        self.assertEqual((total, matches), (0, []))
+        self.assertEqual((total, matches), (25, []))
         count_sql, count_params = cursor.execute.call_args_list[0].args
         rows_sql, rows_params = cursor.execute.call_args_list[1].args
+        pm_win_sql = queries._win_condition_sql(alias="pm")
 
         self.assertIn("pm.account_id = %s", count_sql)
         self.assertIn("pm.start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))", count_sql)
         self.assertIn("pm.lobby_type = 7", count_sql)
-        self.assertIn(queries.WIN_CONDITION_SQL, count_sql)
-        self.assertNotIn(f"NOT ({queries.WIN_CONDITION_SQL})", count_sql)
+        self.assertIn(pm_win_sql, count_sql)
+        self.assertNotIn(f"NOT ({pm_win_sql})", count_sql)
         self.assertIn("pm.player_slot < 128", count_sql)
         self.assertIn("pm.party_size = 1", count_sql)
         self.assertIn("pm.hero_id = %s", count_sql)
@@ -107,7 +108,7 @@ class MatchesQueryTests(unittest.TestCase):
 
     def test_get_player_matches_loss_dire_party_all_time_sql(self):
         conn, cursor = _mock_pool_connection(
-            {"fetchone": [(0,)], "fetchall": [[]]}
+            {"fetchone": [(1,)], "fetchall": [[]]}
         )
         with patch.object(queries, "get_connection", return_value=conn):
             queries.get_player_matches(
@@ -123,10 +124,11 @@ class MatchesQueryTests(unittest.TestCase):
 
         count_sql, count_params = cursor.execute.call_args_list[0].args
         rows_sql, rows_params = cursor.execute.call_args_list[1].args
+        pm_win_sql = queries._win_condition_sql(alias="pm")
 
         self.assertNotIn("INTERVAL '1 day'", count_sql)
         self.assertIn("pm.game_mode = 23", count_sql)
-        self.assertIn(f"NOT ({queries.WIN_CONDITION_SQL})", count_sql)
+        self.assertIn(f"NOT ({pm_win_sql})", count_sql)
         self.assertIn("pm.player_slot >= 128", count_sql)
         self.assertIn("pm.party_size > 1", count_sql)
         self.assertEqual(count_params, (909467283,))
@@ -372,9 +374,9 @@ class HardeningRegressionTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_sync_heroes_if_stale_short_circuits_when_fresh(self):
-        future = datetime.now(timezone.utc) + timedelta(hours=6)
+        recent = datetime.now(timezone.utc) - timedelta(hours=1)
         with (
-            patch.object(heroes, "_heroes_fresh_until", future),
+            patch.object(heroes, "_heroes_fetched_at", recent),
             patch.object(heroes, "get_connection") as mock_conn,
             patch.object(heroes, "fetch_hero_catalog") as mock_fetch,
         ):
@@ -408,7 +410,8 @@ class HardeningRegressionTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 with database.get_connection():
                     raise RuntimeError("broken")
-            good_conn.close.assert_called_once()
+            # Closed once when discarded on acquire and once on release.
+            self.assertEqual(good_conn.close.call_count, 2)
             self.assertEqual(test_pool.qsize(), 0)
 
 

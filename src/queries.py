@@ -1,11 +1,24 @@
 from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from database import get_connection
 
-WIN_CONDITION_SQL = (
-    "((player_slot < 128 AND radiant_win = TRUE) "
-    "OR (player_slot >= 128 AND radiant_win = FALSE))"
-)
+
+def _win_condition_sql(alias: str = "") -> str:
+    prefix = f"{alias}." if alias else ""
+    return (
+        f"(({prefix}player_slot < 128 AND {prefix}radiant_win = TRUE) "
+        f"OR ({prefix}player_slot >= 128 AND {prefix}radiant_win = FALSE))"
+    )
+
+
+def _calc_win_rate(wins: int, matches_played: int) -> float | None:
+    if matches_played <= 0:
+        return None
+    return round((wins / matches_played) * 100, 1)
+
+
+WIN_CONDITION_SQL = _win_condition_sql()
 
 MIN_INSIGHT_SAMPLE = 3
 VALID_MODES = {"all", "ranked", "unranked", "turbo"}
@@ -103,6 +116,7 @@ def is_player_profile_stale(account_id: int, max_age_hours: int = 24) -> bool:
 def get_player_summary(account_id: int, mode: str = "all"):
     mode_sql = _mode_filter_sql(mode)
     pm_mode_sql = _mode_filter_sql(mode, alias="pm")
+    pm_win_sql = _win_condition_sql(alias="pm")
 
     summary_query = f"""
         WITH recent_20 AS (
@@ -183,7 +197,7 @@ def get_player_summary(account_id: int, mode: str = "all"):
             SELECT
                 pm.hero_id,
                 COUNT(*) AS matches_played,
-                SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
+                SUM(CASE WHEN {pm_win_sql} THEN 1 ELSE 0 END) AS wins
             FROM player_matches pm
             WHERE pm.account_id = %s
               {pm_mode_sql}
@@ -335,6 +349,7 @@ def get_hero_performance(
     sort_by: str = "win_rate",
 ):
     pm_mode_sql = _mode_filter_sql(mode, alias="pm")
+    pm_win_sql = _win_condition_sql(alias="pm")
     order_by_sql = HERO_SORT_ORDER_SQL.get(sort_by)
     if order_by_sql is None:
         raise ValueError(f"Unsupported hero sort metric: {sort_by}")
@@ -352,28 +367,42 @@ def get_hero_performance(
         params.append(limit)
 
     query = f"""
-        WITH hero_stats AS (
+        WITH hero_matches AS (
             SELECT
                 pm.hero_id,
-                COUNT(*) AS matches_played,
-                SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins,
-                ROUND(AVG(pm.kills)::NUMERIC, 1) AS avg_kills,
-                ROUND(AVG(pm.deaths)::NUMERIC, 1) AS avg_deaths,
-                ROUND(AVG(pm.assists)::NUMERIC, 1) AS avg_assists,
-                ROUND(
-                    (
-                        (COALESCE(AVG(pm.kills), 0) + COALESCE(AVG(pm.assists), 0))
-                        / GREATEST(COALESCE(AVG(pm.deaths), 1), 1)
-                    )::NUMERIC,
-                    2
-                ) AS avg_kda,
-                BOOL_OR(pm.kills IS NOT NULL) AS has_kda,
-                MAX(pm.start_time) AS last_played_epoch
+                pm.start_time,
+                {pm_win_sql} AS is_win,
+                (pm.kills IS NOT NULL AND pm.deaths IS NOT NULL AND pm.assists IS NOT NULL) AS has_full_kda,
+                pm.kills,
+                pm.deaths,
+                pm.assists
             FROM player_matches pm
             WHERE pm.account_id = %s
               {pm_mode_sql}
               {time_filter}
-            GROUP BY pm.hero_id
+        ),
+        hero_stats AS (
+            SELECT
+                hero_id,
+                COUNT(*) AS matches_played,
+                SUM(CASE WHEN is_win THEN 1 ELSE 0 END) AS wins,
+                ROUND(AVG(kills) FILTER (WHERE has_full_kda)::NUMERIC, 1) AS avg_kills,
+                ROUND(AVG(deaths) FILTER (WHERE has_full_kda)::NUMERIC, 1) AS avg_deaths,
+                ROUND(AVG(assists) FILTER (WHERE has_full_kda)::NUMERIC, 1) AS avg_assists,
+                ROUND(
+                    (
+                        (
+                            COALESCE(AVG(kills) FILTER (WHERE has_full_kda), 0)
+                            + COALESCE(AVG(assists) FILTER (WHERE has_full_kda), 0)
+                        )
+                        / GREATEST(COALESCE(AVG(deaths) FILTER (WHERE has_full_kda), 1), 1)
+                    )::NUMERIC,
+                    2
+                ) AS avg_kda,
+                BOOL_OR(has_full_kda) AS has_kda,
+                MAX(start_time) AS last_played_epoch
+            FROM hero_matches
+            GROUP BY hero_id
         )
         SELECT
             hs.hero_id,
@@ -436,6 +465,7 @@ def get_hero_performance(
 def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
     mode_sql = _mode_filter_sql(mode)
     pm_mode_sql = _mode_filter_sql(mode, alias="pm")
+    pm_win_sql = _win_condition_sql(alias="pm")
 
     time_of_day_query = f"""
         SELECT
@@ -477,7 +507,7 @@ def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
                 pm.hero_id,
                 COALESCE(h.localized_name, 'Hero #' || pm.hero_id::TEXT) AS hero_name,
                 COUNT(*) AS matches_played,
-                SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
+                SUM(CASE WHEN {pm_win_sql} THEN 1 ELSE 0 END) AS wins
             FROM player_matches pm
             LEFT JOIN heroes h ON h.hero_id = pm.hero_id
             WHERE pm.account_id = %s
@@ -515,10 +545,10 @@ def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
             FROM player_matches
             WHERE account_id = %s
               {mode_sql}
-              AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))
         ),
         with_prev AS (
             SELECT
+                start_time,
                 is_win,
                 LAG(is_win, 1) OVER (ORDER BY start_time ASC, match_id ASC) AS prev_1,
                 LAG(is_win, 2) OVER (ORDER BY start_time ASC, match_id ASC) AS prev_2
@@ -529,6 +559,7 @@ def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
             COALESCE(SUM(CASE WHEN is_win THEN 1 ELSE 0 END), 0) AS wins
         FROM with_prev
         WHERE prev_1 = FALSE AND prev_2 = FALSE
+          AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))
     """
 
     with get_connection() as conn:
@@ -561,6 +592,11 @@ def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
     ):
         day_rate = round((day_eve[1] / day_eve[0]) * 100, 1)
         night_rate = round((late_night[1] / late_night[0]) * 100, 1)
+        headline_rate = min(day_rate, night_rate)
+        if day_rate == night_rate:
+            headline_tone = "neutral"
+        else:
+            headline_tone = "win" if headline_rate >= 50 else "loss"
         insights.append(
             {
                 "key": "time_of_day",
@@ -570,8 +606,8 @@ def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
                     f"Late Night 11 PM-5 AM UTC: {night_rate:.1f}% ({late_night[0]}g)."
                 ),
                 "sample_size": day_eve[0] + late_night[0],
-                "win_rate": night_rate,
-                "tone": "win" if night_rate >= 50 else "loss",
+                "win_rate": headline_rate,
+                "tone": headline_tone,
                 "buckets": None,
             }
         )
@@ -707,6 +743,423 @@ def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
     return insights
 
 
+def get_player_insights_breakdown(
+    account_id: int,
+    days: int | None = 90,
+    mode: str = "all",
+    tz: str = "UTC",
+):
+    tz_info = ZoneInfo(tz)
+    tz_name = tz_info.key or "UTC"
+    mode_sql = _mode_filter_sql(mode)
+    pm_mode_sql = _mode_filter_sql(mode, alias="pm")
+    pm_win_sql = _win_condition_sql(alias="pm")
+
+    time_filter = ""
+    pm_time_filter = ""
+    window_params: tuple = ()
+    if days is not None:
+        time_filter = (
+            "AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))"
+        )
+        pm_time_filter = (
+            "AND pm.start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))"
+        )
+        window_params = (days,)
+
+    calendar_days = min(days or 90, 90)
+    today_local = datetime.now(tz_info).date()
+    start_local = today_local - timedelta(days=calendar_days - 1)
+    cal_start_ts = int(
+        datetime.combine(start_local, time.min, tzinfo=tz_info).timestamp()
+    )
+    cal_end_ts = int(
+        datetime.combine(
+            today_local + timedelta(days=1),
+            time.min,
+            tzinfo=tz_info,
+        ).timestamp()
+    )
+
+    summary_query = f"""
+        SELECT
+            COUNT(*) AS total_matches,
+            COALESCE(SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END), 0) AS wins
+        FROM player_matches
+        WHERE account_id = %s
+          {mode_sql}
+          {time_filter}
+    """
+
+    calendar_query = f"""
+        SELECT
+            (TO_TIMESTAMP(start_time) AT TIME ZONE %s)::DATE AS play_date,
+            COUNT(*) AS matches_played,
+            SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
+        FROM player_matches
+        WHERE account_id = %s
+          {mode_sql}
+          AND start_time >= %s
+          AND start_time < %s
+        GROUP BY play_date
+        ORDER BY play_date ASC
+    """
+
+    time_of_day_query = f"""
+        WITH local_hours AS (
+            SELECT
+                EXTRACT(HOUR FROM TO_TIMESTAMP(start_time) AT TIME ZONE %s)::INTEGER AS local_hour,
+                {WIN_CONDITION_SQL} AS is_win
+            FROM player_matches
+            WHERE account_id = %s
+              {mode_sql}
+              {time_filter}
+        )
+        SELECT
+            CASE
+                WHEN local_hour BETWEEN 5 AND 10 THEN 'morning'
+                WHEN local_hour BETWEEN 11 AND 16 THEN 'afternoon'
+                WHEN local_hour BETWEEN 17 AND 22 THEN 'evening'
+                ELSE 'late_night'
+            END AS tod_bucket,
+            COUNT(*) AS matches_played,
+            SUM(CASE WHEN is_win THEN 1 ELSE 0 END) AS wins
+        FROM local_hours
+        GROUP BY tod_bucket
+    """
+
+    pace_query = f"""
+        SELECT
+            CASE
+                WHEN duration < 1800 THEN 'fast'
+                WHEN duration < 2700 THEN 'mid'
+                ELSE 'late'
+            END AS pace_bucket,
+            COUNT(*) AS matches_played,
+            SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins,
+            ROUND(AVG(duration))::INTEGER AS avg_duration_seconds
+        FROM player_matches
+        WHERE account_id = %s
+          {mode_sql}
+          {time_filter}
+          AND duration IS NOT NULL
+        GROUP BY pace_bucket
+    """
+
+    side_query = f"""
+        SELECT
+            CASE WHEN player_slot < 128 THEN 'radiant' ELSE 'dire' END AS side,
+            COUNT(*) AS matches_played,
+            SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
+        FROM player_matches
+        WHERE account_id = %s
+          {mode_sql}
+          {time_filter}
+        GROUP BY side
+    """
+
+    party_query = f"""
+        SELECT
+            CASE
+                WHEN party_size = 1 THEN 'solo'
+                WHEN party_size > 1 THEN 'party'
+                ELSE 'unknown'
+            END AS party_bucket,
+            COUNT(*) AS matches_played,
+            SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
+        FROM player_matches
+        WHERE account_id = %s
+          {mode_sql}
+          {time_filter}
+        GROUP BY party_bucket
+    """
+
+    modes_query = f"""
+        SELECT
+            COUNT(*) FILTER (WHERE lobby_type = 7) AS ranked_matches,
+            COALESCE(SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) FILTER (WHERE lobby_type = 7), 0) AS ranked_wins,
+            COUNT(*) FILTER (WHERE lobby_type = 0 AND COALESCE(game_mode, 0) <> 23) AS unranked_matches,
+            COALESCE(SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) FILTER (WHERE lobby_type = 0 AND COALESCE(game_mode, 0) <> 23), 0) AS unranked_wins,
+            COUNT(*) FILTER (WHERE game_mode = 23) AS turbo_matches,
+            COALESCE(SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) FILTER (WHERE game_mode = 23), 0) AS turbo_wins
+        FROM player_matches
+        WHERE account_id = %s
+          {time_filter}
+    """
+
+    # Compute LAG() across full account history (matching active mode) before filtering the outer window.
+    streak_query = f"""
+        WITH ordered_matches AS (
+            SELECT
+                start_time,
+                match_id,
+                {WIN_CONDITION_SQL} AS is_win
+            FROM player_matches
+            WHERE account_id = %s
+              {mode_sql}
+        ),
+        with_prev AS (
+            SELECT
+                start_time,
+                is_win,
+                LAG(is_win, 1) OVER (ORDER BY start_time ASC, match_id ASC) AS prev_1,
+                LAG(is_win, 2) OVER (ORDER BY start_time ASC, match_id ASC) AS prev_2
+            FROM ordered_matches
+        )
+        SELECT
+            CASE
+                WHEN prev_1 = TRUE AND prev_2 = TRUE THEN 'after_2_wins'
+                WHEN prev_1 = TRUE THEN 'after_1_win'
+                WHEN prev_1 = FALSE AND prev_2 = FALSE THEN 'after_2_losses'
+                WHEN prev_1 = FALSE THEN 'after_1_loss'
+            END AS streak_bucket,
+            COUNT(*) AS matches_played,
+            SUM(CASE WHEN is_win THEN 1 ELSE 0 END) AS wins
+        FROM with_prev
+        WHERE prev_1 IS NOT NULL
+          {time_filter}
+        GROUP BY streak_bucket
+    """
+
+    hero_pool_query = f"""
+        SELECT
+            pm.hero_id,
+            COALESCE(h.localized_name, 'Hero #' || pm.hero_id::TEXT) AS hero_name,
+            h.image_url,
+            h.primary_attr,
+            COUNT(*) AS matches_played,
+            SUM(CASE WHEN {pm_win_sql} THEN 1 ELSE 0 END) AS wins
+        FROM player_matches pm
+        LEFT JOIN heroes h ON h.hero_id = pm.hero_id
+        WHERE pm.account_id = %s
+          {pm_mode_sql}
+          {pm_time_filter}
+        GROUP BY pm.hero_id, h.localized_name, h.image_url, h.primary_attr
+    """
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(summary_query, (account_id, *window_params))
+            summary_row = cur.fetchone() or (0, 0)
+
+            cur.execute(calendar_query, (tz_name, account_id, cal_start_ts, cal_end_ts))
+            cal_map = {
+                (row[0].isoformat() if isinstance(row[0], date) else str(row[0])): (
+                    int(row[1]),
+                    int(row[2]),
+                )
+                for row in cur.fetchall()
+            }
+
+            cur.execute(time_of_day_query, (tz_name, account_id, *window_params))
+            tod_map = {row[0]: (int(row[1]), int(row[2])) for row in cur.fetchall()}
+
+            cur.execute(pace_query, (account_id, *window_params))
+            pace_map = {
+                row[0]: (int(row[1]), int(row[2]), row[3]) for row in cur.fetchall()
+            }
+
+            cur.execute(side_query, (account_id, *window_params))
+            side_map = {row[0]: (int(row[1]), int(row[2])) for row in cur.fetchall()}
+
+            cur.execute(party_query, (account_id, *window_params))
+            party_map = {row[0]: (int(row[1]), int(row[2])) for row in cur.fetchall()}
+
+            cur.execute(modes_query, (account_id, *window_params))
+            modes_row = cur.fetchone() or (0, 0, 0, 0, 0, 0)
+
+            cur.execute(streak_query, (account_id, *window_params))
+            streak_map = {row[0]: (int(row[1]), int(row[2])) for row in cur.fetchall()}
+
+            cur.execute(hero_pool_query, (account_id, *window_params))
+            hero_rows = cur.fetchall()
+
+    total_matches = int(summary_row[0])
+    total_wins = int(summary_row[1])
+    total_losses = total_matches - total_wins
+    summary = {
+        "total_matches": total_matches,
+        "wins": total_wins,
+        "losses": total_losses,
+        "win_rate": round((total_wins / total_matches) * 100, 1)
+        if total_matches > 0
+        else 0.0,
+    }
+
+    activity_calendar = []
+    for offset in range(calendar_days):
+        day_iso = (start_local + timedelta(days=offset)).isoformat()
+        count, wins = cal_map.get(day_iso, (0, 0))
+        activity_calendar.append(
+            {
+                "date": day_iso,
+                "matches_played": count,
+                "wins": wins,
+                "losses": count - wins,
+                "win_rate": _calc_win_rate(wins, count),
+            }
+        )
+
+    tod_defs = [
+        ("morning", "Morning", "05:00-10:59"),
+        ("afternoon", "Afternoon", "11:00-16:59"),
+        ("evening", "Evening", "17:00-22:59"),
+        ("late_night", "Late Night", "23:00-04:59"),
+    ]
+    time_of_day = []
+    for key, label, hours_label in tod_defs:
+        count, wins = tod_map.get(key, (0, 0))
+        time_of_day.append(
+            {
+                "key": key,
+                "label": label,
+                "hours_label": hours_label,
+                "matches_played": count,
+                "wins": wins,
+                "losses": count - wins,
+                "win_rate": _calc_win_rate(wins, count),
+            }
+        )
+
+    pace_defs = [
+        ("fast", "<30m"),
+        ("mid", "30-45m"),
+        ("late", "45m+"),
+    ]
+    game_pace = []
+    for key, label in pace_defs:
+        count, wins, avg_dur = pace_map.get(key, (0, 0, None))
+        game_pace.append(
+            {
+                "key": key,
+                "label": label,
+                "matches_played": count,
+                "wins": wins,
+                "losses": count - wins,
+                "win_rate": _calc_win_rate(wins, count),
+                "avg_duration_seconds": int(avg_dur)
+                if count > 0 and avg_dur is not None
+                else None,
+            }
+        )
+
+    def _split_item(key: str, label: str, count: int, wins: int) -> dict:
+        return {
+            "key": key,
+            "label": label,
+            "matches_played": count,
+            "wins": wins,
+            "losses": count - wins,
+            "win_rate": _calc_win_rate(wins, count),
+        }
+
+    rad_count, rad_wins = side_map.get("radiant", (0, 0))
+    dire_count, dire_wins = side_map.get("dire", (0, 0))
+    solo_count, solo_wins = party_map.get("solo", (0, 0))
+    party_count, party_wins = party_map.get("party", (0, 0))
+    unknown_party_count, _ = party_map.get("unknown", (0, 0))
+
+    lobby_splits = {
+        "side": [
+            _split_item("radiant", "Radiant", rad_count, rad_wins),
+            _split_item("dire", "Dire", dire_count, dire_wins),
+        ],
+        "party": {
+            "solo": _split_item("solo", "Solo", solo_count, solo_wins),
+            "party": _split_item("party", "Party", party_count, party_wins),
+            "unknown_matches": unknown_party_count,
+        },
+        "modes": [
+            _split_item("ranked", "Ranked", int(modes_row[0]), int(modes_row[1])),
+            _split_item("unranked", "Unranked", int(modes_row[2]), int(modes_row[3])),
+            _split_item("turbo", "Turbo", int(modes_row[4]), int(modes_row[5])),
+        ],
+    }
+
+    streak_defs = [
+        ("after_2_wins", "After 2 wins"),
+        ("after_1_win", "After 1 win"),
+        ("after_1_loss", "After 1 loss"),
+        ("after_2_losses", "After 2 losses"),
+    ]
+    streak_outcomes = []
+    for key, label in streak_defs:
+        count, wins = streak_map.get(key, (0, 0))
+        streak_outcomes.append(_split_item(key, label, count, wins))
+
+    parsed_heroes = []
+    for row in hero_rows:
+        matches_played = int(row[4])
+        wins = int(row[5])
+        losses = matches_played - wins
+        raw_wr = (wins / matches_played) * 100.0 if matches_played > 0 else 0.0
+        parsed_heroes.append(
+            (
+                raw_wr,
+                {
+                    "hero_id": int(row[0]),
+                    "hero_name": row[1],
+                    "hero_image": row[2],
+                    "primary_attr": row[3],
+                    "matches_played": matches_played,
+                    "wins": wins,
+                    "losses": losses,
+                    "net_wins": wins - losses,
+                    "win_rate": round(raw_wr, 1),
+                },
+            )
+        )
+
+    climbers = [
+        item
+        for raw_wr, item in sorted(
+            (
+                entry
+                for entry in parsed_heroes
+                if entry[1]["matches_played"] >= 3 and entry[0] >= 55.0
+            ),
+            key=lambda entry: (
+                -entry[1]["net_wins"],
+                -entry[0],
+                -entry[1]["matches_played"],
+                entry[1]["hero_id"],
+            ),
+        )[:5]
+    ]
+    traps = [
+        item
+        for raw_wr, item in sorted(
+            (
+                entry
+                for entry in parsed_heroes
+                if entry[1]["matches_played"] >= 5 and entry[0] < 45.0
+            ),
+            key=lambda entry: (
+                -entry[1]["matches_played"],
+                entry[0],
+                entry[1]["hero_id"],
+            ),
+        )[:5]
+    ]
+
+    return {
+        "account_id": account_id,
+        "mode": mode,
+        "window_days": days,
+        "tz": tz_name,
+        "summary": summary,
+        "activity_calendar": activity_calendar,
+        "time_of_day": time_of_day,
+        "game_pace": game_pace,
+        "lobby_splits": lobby_splits,
+        "streak_outcomes": streak_outcomes,
+        "hero_pool": {
+            "climbers": climbers,
+            "traps": traps,
+        },
+    }
+
+
 def get_player_matches(
     account_id: int,
     mode: str = "all",
@@ -721,6 +1174,7 @@ def get_player_matches(
     offset: int = 0,
 ):
     pm_mode_sql = _mode_filter_sql(mode, alias="pm")
+    pm_win_sql = _win_condition_sql(alias="pm")
     if result not in VALID_MATCH_RESULTS:
         raise ValueError(f"Unsupported result filter: {result}")
     if side not in VALID_MATCH_SIDES:
@@ -756,9 +1210,9 @@ def get_player_matches(
         conditions.append(pm_mode_sql.removeprefix("AND ").strip())
 
     if result == "win":
-        conditions.append(WIN_CONDITION_SQL)
+        conditions.append(pm_win_sql)
     elif result == "loss":
-        conditions.append(f"NOT ({WIN_CONDITION_SQL})")
+        conditions.append(f"NOT ({pm_win_sql})")
 
     if side == "radiant":
         conditions.append("pm.player_slot < 128")
@@ -790,7 +1244,7 @@ def get_player_matches(
             h.image_url,
             h.primary_attr,
             pm.player_slot,
-            {WIN_CONDITION_SQL} AS is_win,
+            {pm_win_sql} AS is_win,
             pm.start_time,
             pm.duration,
             pm.lobby_type,
@@ -810,6 +1264,9 @@ def get_player_matches(
         with conn.cursor() as cur:
             cur.execute(count_query, tuple(params))
             total = int(cur.fetchone()[0])
+
+            if total == 0 or offset >= total:
+                return total, []
 
             cur.execute(rows_query, tuple([*params, limit, offset]))
             rows = cur.fetchall()
