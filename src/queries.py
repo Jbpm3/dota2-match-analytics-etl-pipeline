@@ -245,10 +245,12 @@ def get_weekly_trends(
         )
         end_ts = int(end_exclusive.timestamp())
         span_days = (end_date - start_date).days + 1
+        effective_days = span_days
         granularity = "day" if span_days <= 14 else "week"
         date_filter = "AND start_time >= %s AND start_time < %s"
         params: tuple = (account_id, start_ts, end_ts)
     else:
+        effective_days = days
         granularity = "day" if days <= 14 else "week"
         date_filter = "AND start_time >= EXTRACT(EPOCH FROM NOW() - (%s * INTERVAL '1 day'))"
         params = (account_id, days)
@@ -256,7 +258,7 @@ def get_weekly_trends(
     query = f"""
         WITH bucketed_stats AS (
             SELECT
-                DATE_TRUNC('{granularity}', TO_TIMESTAMP(start_time))::DATE AS bucket_start,
+                DATE_TRUNC('{granularity}', TO_TIMESTAMP(start_time) AT TIME ZONE 'UTC')::DATE AS bucket_start,
                 COUNT(*) AS matches_played,
                 SUM(CASE WHEN {WIN_CONDITION_SQL} THEN 1 ELSE 0 END) AS wins
             FROM player_matches
@@ -290,7 +292,7 @@ def get_weekly_trends(
         }
         for row in rows
     ]
-    return granularity, points
+    return granularity, effective_days, points
 
 
 def get_hero_performance(
@@ -407,8 +409,8 @@ def get_player_insights(account_id: int, days: int = 90, mode: str = "all"):
     time_of_day_query = f"""
         SELECT
             CASE
-                WHEN EXTRACT(HOUR FROM TO_TIMESTAMP(start_time)) >= 23
-                  OR EXTRACT(HOUR FROM TO_TIMESTAMP(start_time)) < 5
+                WHEN EXTRACT(HOUR FROM TO_TIMESTAMP(start_time) AT TIME ZONE 'UTC') >= 23
+                  OR EXTRACT(HOUR FROM TO_TIMESTAMP(start_time) AT TIME ZONE 'UTC') < 5
                 THEN 'late_night'
                 ELSE 'day_evening'
             END AS period,

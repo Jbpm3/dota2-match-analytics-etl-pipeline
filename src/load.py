@@ -23,12 +23,7 @@ def load_matches(account_id, matches, window_days=90):
 
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT COUNT(*) FROM player_matches WHERE account_id = %s",
-                (account_id,),
-            )
-            before_count = cur.fetchone()[0]
-
+            inserted_matches = 0
             if rows:
                 cur.executemany(
                     """
@@ -56,9 +51,17 @@ def load_matches(account_id, matches, window_days=90):
                         deaths = COALESCE(EXCLUDED.deaths, player_matches.deaths),
                         assists = COALESCE(EXCLUDED.assists, player_matches.assists),
                         party_size = COALESCE(EXCLUDED.party_size, player_matches.party_size)
+                    RETURNING (xmax = 0)
                     """,
                     rows,
+                    returning=True,
                 )
+                while True:
+                    result_row = cur.fetchone()
+                    if result_row and result_row[0]:
+                        inserted_matches += 1
+                    if not cur.nextset():
+                        break
 
             cur.execute(
                 "SELECT COUNT(*) FROM player_matches WHERE account_id = %s",
@@ -86,7 +89,7 @@ def load_matches(account_id, matches, window_days=90):
             last_synced_at = cur.fetchone()[0]
 
     return {
-        "inserted_matches": after_count - before_count,
+        "inserted_matches": inserted_matches,
         "fetched_matches": len(rows),
         "stored_matches": after_count,
         "last_synced_at": last_synced_at,

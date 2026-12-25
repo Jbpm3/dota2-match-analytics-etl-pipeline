@@ -2,9 +2,9 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime
 import logging
 import threading
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Path, Query
 import psycopg
 from pydantic import BaseModel
 import requests
@@ -23,6 +23,7 @@ from queries import (
 )
 
 logger = logging.getLogger(__name__)
+AccountIdPath = Annotated[int, Path(gt=0, le=4_294_967_295)]
 QueueMode = Literal["all", "ranked", "unranked", "turbo"]
 HeroSortMetric = Literal[
     "win_rate",
@@ -214,9 +215,10 @@ def _raise_upstream_error(exc: Exception) -> None:
         ) from exc
 
     if isinstance(exc, (RuntimeError, psycopg.Error)):
+        logger.error("PostgreSQL database error: %s", exc)
         raise HTTPException(
             status_code=503,
-            detail=f"PostgreSQL database is unavailable: {exc}",
+            detail="PostgreSQL database is unavailable. Check server logs.",
         ) from exc
 
     raise exc
@@ -287,15 +289,16 @@ def search_player_profiles(
 
 @app.post("/api/players/{account_id}/sync", response_model=SyncResponse)
 def sync_player(
-    account_id: int,
+    account_id: AccountIdPath,
     days: int = Query(default=90, ge=7, le=365),
 ):
-    return _sync_account(account_id, days=days)
+    with _get_account_lock(account_id):
+        return _sync_account(account_id, days=days)
 
 
 @app.get("/api/players/{account_id}/summary", response_model=PlayerSummaryResponse)
 def player_summary(
-    account_id: int,
+    account_id: AccountIdPath,
     mode: QueueMode = Query(default="all"),
 ):
     _ensure_player_synced(account_id)
@@ -307,7 +310,7 @@ def player_summary(
 
 @app.get("/api/players/{account_id}/trends", response_model=TrendsResponse)
 def player_trends(
-    account_id: int,
+    account_id: AccountIdPath,
     days: int = Query(default=90, ge=1, le=365),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
@@ -326,7 +329,7 @@ def player_trends(
 
     _ensure_player_synced(account_id)
     try:
-        granularity, points = get_weekly_trends(
+        granularity, effective_days, points = get_weekly_trends(
             account_id,
             days=days,
             start_date=start_date,
@@ -336,7 +339,7 @@ def player_trends(
         return {
             "account_id": account_id,
             "mode": mode,
-            "days": days,
+            "days": effective_days,
             "granularity": granularity,
             "points": points,
         }
@@ -346,7 +349,7 @@ def player_trends(
 
 @app.get("/api/players/{account_id}/heroes", response_model=HeroesResponse)
 def player_heroes(
-    account_id: int,
+    account_id: AccountIdPath,
     days: int | None = Query(default=7, ge=1, le=365),
     all_time: bool = Query(default=False),
     min_matches: int = Query(default=3, ge=1, le=50),
@@ -379,7 +382,7 @@ def player_heroes(
 
 @app.get("/api/players/{account_id}/insights", response_model=InsightsResponse)
 def player_insights(
-    account_id: int,
+    account_id: AccountIdPath,
     days: int = Query(default=90, ge=7, le=365),
     mode: QueueMode = Query(default="all"),
 ):

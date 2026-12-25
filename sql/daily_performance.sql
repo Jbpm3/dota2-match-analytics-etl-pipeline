@@ -1,6 +1,6 @@
 
 SELECT
-    DATE(TO_TIMESTAMP(start_time)) AS match_date,
+    DATE(TO_TIMESTAMP(start_time) AT TIME ZONE 'UTC') AS match_date,
     COUNT(*) AS matches_played,
 
     SUM(

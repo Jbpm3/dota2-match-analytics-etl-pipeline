@@ -1,7 +1,7 @@
 
 WITH weekly_stats AS (
     SELECT
-        DATE_TRUNC('week', TO_TIMESTAMP(start_time))::DATE AS week_start,
+        DATE_TRUNC('week', TO_TIMESTAMP(start_time) AT TIME ZONE 'UTC')::DATE AS week_start,
         COUNT(*) AS matches_played,
         SUM(
             CASE
