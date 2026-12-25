@@ -1,0 +1,6 @@
+requests==2.34.2
+psycopg[binary]==3.3.10
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+python-dotenv==1.2.4
+tzdata==2026.6

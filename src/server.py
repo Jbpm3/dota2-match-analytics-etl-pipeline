@@ -2,9 +2,15 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime
 import logging
 import os
+from pathlib import Path
+import sys
 import threading
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+_SRC_DIR = str(Path(__file__).resolve().parent)
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
 
 from fastapi import FastAPI, HTTPException, Path, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -424,6 +430,7 @@ def health_check():
 @app.get("/health/ready")
 def readiness_check():
     try:
+        ensure_schema()
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")

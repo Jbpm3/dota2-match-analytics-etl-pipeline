@@ -1,5 +1,6 @@
 """Tests for Phase 5 deploy wiring: DATABASE_URL, /health/ready, CORS, and tzdata."""
 
+import json
 import os
 from pathlib import Path
 import queue
@@ -88,10 +89,14 @@ class ReadinessAndCorsTests(unittest.TestCase):
 
     def test_health_ready_executes_select_1(self):
         conn, cursor = _mock_ready_conn()
-        with patch.object(server, "get_connection", return_value=conn):
+        with (
+            patch.object(server, "ensure_schema") as mock_schema,
+            patch.object(server, "get_connection", return_value=conn),
+        ):
             resp = self.client.get("/health/ready")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json(), {"status": "ready"})
+        mock_schema.assert_called_once()
         cursor.execute.assert_called_once_with("SELECT 1")
 
     def test_health_ready_returns_generic_503_without_leaking_credentials(self):
@@ -137,6 +142,57 @@ class TimezoneDataTests(unittest.TestCase):
         self.assertEqual(tz.key, "Asia/Manila")
         reqs = (ROOT / "requirements.txt").read_text(encoding="utf-8")
         self.assertIn("tzdata==", reqs)
+
+
+class VercelServicesBundleTests(unittest.TestCase):
+    def test_embedded_schema_matches_sql_file_and_falls_back(self):
+        disk_sql = (ROOT / "sql" / "schema.sql").read_text(encoding="utf-8").strip()
+        self.assertEqual(database.EMBEDDED_SCHEMA_SQL.strip(), disk_sql)
+        with patch.object(database, "SCHEMA_PATH", ROOT / "missing_schema.sql"):
+            self.assertEqual(database._read_schema_sql().strip(), disk_sql)
+
+    def test_src_requirements_matches_root_runtime_pins(self):
+        root_lines = {
+            line.strip()
+            for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        }
+        src_lines = {
+            line.strip()
+            for line in (ROOT / "src" / "requirements.txt").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        }
+        self.assertTrue(src_lines.issubset(root_lines))
+        self.assertEqual(root_lines - src_lines, {"httpx==0.29.0", "pytest==9.2.0"})
+
+    def test_vercel_services_config_has_isolated_roots_and_ordered_rewrites(self):
+        cfg = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["services"]["frontend"]["root"], "frontend")
+        self.assertEqual(cfg["services"]["backend"]["root"], "src")
+        self.assertEqual(cfg["services"]["backend"]["entrypoint"], "server:app")
+        sources = [rule["source"] for rule in cfg["rewrites"]]
+        self.assertEqual(sources[0], "/api/(.*)")
+        self.assertEqual(sources[-1], "/(.*)")
+
+    def test_stale_pooled_connection_is_recycled_after_idle_ttl(self):
+        stale_conn = MagicMock(closed=False, broken=False)
+        fresh_conn = MagicMock(closed=False, broken=False)
+        test_pool = queue.LifoQueue(maxsize=database.POOL_MAX_SIZE)
+        test_pool.put_nowait(stale_conn)
+        uri = "postgresql://user:pass@neon.example.com/dota"
+
+        with (
+            patch.object(database, "_pool", test_pool),
+            patch.dict(database._conn_returned_at, {id(stale_conn): 10.0}, clear=True),
+            patch.object(database.time, "monotonic", return_value=10.0 + database.POOL_IDLE_TTL_SECONDS + 5.0),
+            patch.dict(os.environ, {"POSTGRES_URL": uri}, clear=True),
+            patch.object(database.psycopg, "connect", return_value=fresh_conn) as mock_connect,
+        ):
+            acquired = database._acquire_connection()
+
+        stale_conn.close.assert_called_once()
+        self.assertIs(acquired, fresh_conn)
+        mock_connect.assert_called_once_with(uri)
 
 
 if __name__ == "__main__":
