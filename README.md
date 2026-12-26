@@ -147,6 +147,14 @@ Open `http://localhost:5173`. Vite proxies `/api` requests to `http://127.0.0.1:
 .\.venv\Scripts\python.exe src/main.py
 ```
 
+## Deployment
+
+Roshan Pit deploys to Vercel using [vercel.json](vercel.json) Services so the React build and FastAPI backend share one domain at [roshanpit.vercel.app](https://roshanpit.vercel.app):
+
+- `frontend` builds `frontend/` with Vite and rewrites SPA routes to `/index.html`.
+- `backend` serves `src/server.py` with runtime pins in `src/requirements.txt`, an embedded schema fallback in `src/database.py`, and ordered top-level rewrites for `/api/*`, `/health`, `/health/*`, `/docs`, and `/openapi.json`.
+- Neon PostgreSQL supplies `DATABASE_URL` across Vercel environments. The connection pool recycles idle connections after `240` seconds so pooled sockets do not stay open past Neon scale-to-zero timeouts.
+
 ## Verification and CI
 
 GitHub Actions executes these checks on every push and pull request targeting `main`:
