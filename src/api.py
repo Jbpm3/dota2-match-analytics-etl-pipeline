@@ -38,7 +38,7 @@ def _get_json(url, params=None, timeout=15, session=None, retries=2):
 
 def search_players(query, limit=8):
     url = "https://api.opendota.com/api/search"
-    data = _get_json(url, params={"q": query}, timeout=10)
+    data = _get_json(url, params={"q": query}, timeout=25)
     if not isinstance(data, list):
         return []
 

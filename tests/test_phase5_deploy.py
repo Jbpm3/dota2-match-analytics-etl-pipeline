@@ -17,6 +17,8 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 import database  # noqa: E402
+import api  # noqa: E402
+import requests  # noqa: E402
 import server  # noqa: E402
 
 
@@ -193,6 +195,22 @@ class VercelServicesBundleTests(unittest.TestCase):
         stale_conn.close.assert_called_once()
         self.assertIs(acquired, fresh_conn)
         mock_connect.assert_called_once_with(uri)
+
+    def test_search_timeout_uses_25s_window_and_actionable_504_detail(self):
+        with patch.object(api, "_get_json", return_value=[]) as mock_get:
+            api.search_players("joexd")
+        self.assertEqual(mock_get.call_args.kwargs["timeout"], 25)
+
+        client = TestClient(server.app)
+        with patch.object(
+            server,
+            "search_players",
+            side_effect=requests.Timeout("opendota slow"),
+        ):
+            resp = client.get("/api/players/search?q=joexd")
+        self.assertEqual(resp.status_code, 504)
+        self.assertIn("Friend ID", resp.json()["detail"])
+        self.assertNotIn("syncing player matches", resp.json()["detail"])
 
 
 if __name__ == "__main__":

@@ -346,7 +346,7 @@ def _raise_upstream_error(exc: Exception) -> None:
     if isinstance(exc, requests.Timeout):
         raise HTTPException(
             status_code=504,
-            detail="OpenDota API timed out while syncing player matches.",
+            detail="OpenDota API request timed out. Wait a moment and retry, or enter a numeric Friend ID.",
         ) from exc
 
     if isinstance(exc, requests.HTTPError):
