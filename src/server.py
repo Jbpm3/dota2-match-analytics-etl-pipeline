@@ -75,7 +75,7 @@ async def lifespan(_app: FastAPI):
     close_pool()
 
 
-app = FastAPI(title="Dota Analytics API", lifespan=lifespan)
+app = FastAPI(title="Roshan Pit API", lifespan=lifespan)
 
 _cors_origins = [
     origin.strip()

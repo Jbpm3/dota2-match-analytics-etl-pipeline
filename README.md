@@ -1,6 +1,8 @@
-# Dota 2 Match Analytics ETL Pipeline
+# Roshan Pit
 
-A personal Dota 2 match analytics pipeline and web dashboard that extracts match history from the [OpenDota API](https://www.opendota.com/), loads normalized records into PostgreSQL, runs SQL performance aggregations, and serves a FastAPI backend alongside a React and TypeScript interface.
+Roshan Pit is a Dota 2 match analytics ETL pipeline and web dashboard. It extracts match history from the [OpenDota API](https://www.opendota.com/), loads normalized records into PostgreSQL, runs SQL performance aggregations, and serves a FastAPI backend alongside a React and TypeScript interface.
+
+Open the live application at [roshanpit.vercel.app](https://roshanpit.vercel.app).
 
 ## Architecture
 
@@ -46,7 +48,7 @@ OpenDota REST API
 | `GET` | `/api/players/{account_id}/insights` | Returns up to five SQL-backed Overview insight cards, including full-history `LAG()` tilt splits. |
 | `GET` | `/api/players/{account_id}/insights/breakdown` | Returns 90-day activity calendar, time-of-day, pace, lobby, streak, climbers, and trap breakdowns in the caller IANA timezone. |
 
-Interactive OpenAPI documentation is served at `/docs` while FastAPI is running. The default test account ID is `909467283`.
+Interactive OpenAPI documentation is served at `/docs` while FastAPI is running. Open `/` for the search-first landing view, or open `/?account=909467283` to load test account `909467283` directly.
 
 ## Project structure
 
@@ -55,7 +57,8 @@ Run `git ls-files` at the repository root to regenerate the full tracked file li
 - `.github/workflows/ci.yml` runs backend compile checks, `pytest`, TypeScript checks, `oxlint`, and production Vite builds on pushes and pull requests targeting `main`.
 - `sql/` holds `schema.sql` plus standalone analysis queries in `player_performance.sql`, `daily_performance.sql`, and `weekly_performance.sql`.
 - `src/` holds the ETL pipeline, OpenDota HTTP client, connection pool, parameterized SQL queries, and FastAPI server.
-- `tests/` contains 45 unit and contract tests covering SQL rules, connection pooling, matches pagination, insights breakdowns, readiness probes, and CORS.
+- `tests/` contains 50 unit and contract tests covering SQL rules, connection pooling, matches pagination, insights breakdowns, readiness probes, Vercel packaging, and CORS.
+- `vercel.json` configures Vercel Services so the `frontend/` Vite build and `src/` FastAPI service share one domain.
 - `frontend/` holds the React 19, TypeScript, Vite, and `Roshan Pit` CSS design system with zero third-party UI or charting libraries.
 
 ## Prerequisites

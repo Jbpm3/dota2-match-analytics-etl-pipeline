@@ -55,9 +55,10 @@ function Landing({
   return (
     <div className="landing-shell">
       <div className="landing-hero">
-        <h1 className="landing-title">Dota 2 Match Analytics</h1>
+        <h1 className="landing-title">Roshan Pit</h1>
         <p className="landing-subtitle">
-          Search by Steam persona name, 32-bit Friend ID, or 64-bit Steam ID.
+          Search any Dota 2 player by Steam persona name, 32-bit Friend ID, or
+          64-bit Steam ID.
         </p>
       </div>
 
