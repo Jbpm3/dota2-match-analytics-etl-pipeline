@@ -72,8 +72,8 @@ Run `git ls-files` at the repository root to regenerate the full tracked file li
 1. Clone the repository and open the project directory.
 
 ```bash
-git clone https://github.com/Jbpm3/dota2-match-analytics-etl-pipeline.git
-cd dota2-match-analytics-etl-pipeline
+git clone https://github.com/Jbpm3/roshanpit.git
+cd roshanpit
 ```
 
 2. Create a Python virtual environment and install pinned backend dependencies.
